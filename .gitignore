@@ -1,0 +1,12 @@
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# LLM Wiki — raw packets and auto-generated metadata
+.llm-wiki/raw/
+.llm-wiki/meta/
+.llm-wiki/.llm-wiki.db
