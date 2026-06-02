@@ -14,14 +14,19 @@ Initialized the [[caloric]] project from scratch based on [[InitialThoughts]]. S
 
 2. **Architecture proposal** — `.ai/proposals/001-architecture-overview.md` documents the three-layer Go architecture patterned after [[pi-coding-agent]]'s concentric design.
 
-3. **Go workspace** — `go.work` with three modules:
-   - `caloric-llm` — Core types (Message, ContentBlock, Tool, Provider interface), registry
-   - `caloric-agent` — Agent harness (Agent, Session with Store, Hooks)
-   - `caloric-cli` — CLI entry point with mode scaffolding (interactive, print, JSON, RPC)
+3. **Key design directions decided so far:**
+   - Written in Go (single binary, strong CLI ecosystem)
+   - Three-layer concentric architecture (LLM lib → Agent → CLI)
+   - Config: YAML (~/.caloric/config.yaml + per-project override)
+   - Session format: JSONL with tree branching (Pi-style)
 
-All three modules compile. Key design decisions: Go over TypeScript for single-binary distribution, YAML config over JSON, JSONL session format matching Pi's tree-branching approach. Extension system approach (subprocess/WASM/config-driven) remains an open question for Phase 4.
+4. **Open questions remaining for future proposals:**
+   - Extension system approach (subprocess? WASM? config-driven?)
+   - TUI library choice
+   - LLM provider SDK strategy (official Go SDKs vs raw HTTP)
+   - Token counting approach
 
-Current commit: `94f4969` on `main`.
+**No code has been written yet.** Project is in pure planning phase.
 *Category: architecture*
 ---
 *Captured: 2026-05-29*
