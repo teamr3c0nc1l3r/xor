@@ -1,0 +1,590 @@
+{
+  "gaps": [
+    {
+      "topic": "xor",
+      "mentionedBy": [
+        "concepts/InitialThoughts",
+        "concepts/agent-harness",
+        "concepts/llm-library",
+        "concepts/pi-feature-spec",
+        "concepts/three-layer-architecture",
+        "concepts/xor-agent",
+        "concepts/xor-cli",
+        "concepts/xor-llm-provider-system",
+        "concepts/xor-llm",
+        "entities/pi-coding-agent",
+        "sources/SRC-2026-06-03-001",
+        "sources/pi-feature-audit-complete",
+        "sources/plugin-based-sandbox-architecture",
+        "sources/xor-profiles-and-ship-architecture",
+        "sources/xor-project-initialization",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "pi-coding-agent",
+      "mentionedBy": [
+        "concepts/InitialThoughts",
+        "concepts/agent-harness",
+        "concepts/llm-library",
+        "concepts/pi-feature-spec",
+        "concepts/three-layer-architecture",
+        "entities/xor",
+        "sources/SRC-2026-05-29-001",
+        "sources/SRC-2026-05-29-002",
+        "sources/SRC-2026-05-29-003",
+        "sources/SRC-2026-05-29-004",
+        "sources/SRC-2026-05-29-005",
+        "sources/pi-feature-audit-complete",
+        "sources/pi-tools-deep-dive",
+        "sources/xor-project-initialization",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "three-layer-architecture",
+      "mentionedBy": [
+        "concepts/InitialThoughts",
+        "concepts/agent-harness",
+        "concepts/llm-library",
+        "concepts/pi-feature-spec",
+        "concepts/xor-agent",
+        "concepts/xor-cli",
+        "concepts/xor-llm",
+        "entities/pi-coding-agent",
+        "entities/xor",
+        "sources/SRC-2026-05-29-001",
+        "sources/SRC-2026-05-29-002",
+        "sources/SRC-2026-05-29-003",
+        "sources/SRC-2026-05-29-005",
+        "sources/xor-project-initialization"
+      ]
+    },
+    {
+      "topic": "SRC-2026-05-29-005",
+      "mentionedBy": [
+        "concepts/InitialThoughts",
+        "entities/xor"
+      ]
+    },
+    {
+      "topic": "llm-library",
+      "mentionedBy": [
+        "concepts/agent-harness",
+        "concepts/three-layer-architecture",
+        "sources/SRC-2026-05-29-002",
+        "sources/SRC-2026-05-29-003",
+        "sources/xor-project-initialization"
+      ]
+    },
+    {
+      "topic": "agent-harness",
+      "mentionedBy": [
+        "concepts/llm-library",
+        "concepts/three-layer-architecture",
+        "sources/SRC-2026-05-29-002",
+        "sources/SRC-2026-05-29-003",
+        "sources/xor-project-initialization"
+      ]
+    },
+    {
+      "topic": "SRC-2026-05-29-002",
+      "mentionedBy": [
+        "concepts/pi-feature-spec",
+        "sources/SRC-2026-05-29-001"
+      ]
+    },
+    {
+      "topic": "SRC-2026-05-29-003",
+      "mentionedBy": [
+        "concepts/pi-feature-spec",
+        "sources/SRC-2026-05-29-001"
+      ]
+    },
+    {
+      "topic": "SRC-2026-05-29-004",
+      "mentionedBy": [
+        "concepts/pi-feature-spec",
+        "sources/SRC-2026-05-29-001"
+      ]
+    },
+    {
+      "topic": "xor-agent",
+      "mentionedBy": [
+        "concepts/xor-agent-loop",
+        "concepts/xor-cli",
+        "concepts/xor-compaction",
+        "concepts/xor-context-files",
+        "concepts/xor-default-plugins",
+        "concepts/xor-extension-system",
+        "concepts/xor-file-tracking",
+        "concepts/xor-llm",
+        "concepts/xor-plugin-sandbox-architecture",
+        "concepts/xor-plugin-sandbox-provider",
+        "concepts/xor-prompt-templates",
+        "concepts/xor-session-management",
+        "concepts/xor-skill-system",
+        "concepts/xor-tool-system"
+      ]
+    },
+    {
+      "topic": "pi-feature-spec",
+      "mentionedBy": [
+        "concepts/xor-agent-loop",
+        "concepts/xor-agent",
+        "concepts/xor-auto-retry",
+        "concepts/xor-cli-interface",
+        "concepts/xor-cli-modes",
+        "concepts/xor-cli",
+        "concepts/xor-compaction",
+        "concepts/xor-configuration",
+        "concepts/xor-context-files",
+        "concepts/xor-editor",
+        "concepts/xor-file-tracking",
+        "concepts/xor-keybindings",
+        "concepts/xor-llm-message-types",
+        "concepts/xor-llm-model-system",
+        "concepts/xor-llm-provider-system",
+        "concepts/xor-llm-thinking",
+        "concepts/xor-llm",
+        "concepts/xor-message-queue",
+        "concepts/xor-output-display",
+        "concepts/xor-prompt-templates",
+        "concepts/xor-session-management",
+        "concepts/xor-skill-system",
+        "concepts/xor-theme-system",
+        "concepts/xor-tool-system-architecture",
+        "concepts/xor-tool-system",
+        "entities/pi-coding-agent",
+        "entities/xor",
+        "sources/SRC-2026-05-29-005",
+        "sources/pi-feature-audit-complete",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-tool-system",
+      "mentionedBy": [
+        "concepts/xor-agent-loop",
+        "concepts/xor-agent",
+        "concepts/xor-default-plugins",
+        "concepts/xor-editor",
+        "concepts/xor-extension-system",
+        "concepts/xor-plugin-sandbox-provider",
+        "entities/xor",
+        "sources/pi-tools-deep-dive",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-session-management",
+      "mentionedBy": [
+        "concepts/xor-agent-loop",
+        "concepts/xor-agent",
+        "concepts/xor-compaction",
+        "concepts/xor-file-tracking",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-llm-message-types",
+      "mentionedBy": [
+        "concepts/xor-agent-loop",
+        "concepts/xor-llm-provider-system",
+        "concepts/xor-llm",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-extension-system",
+      "mentionedBy": [
+        "concepts/xor-agent-loop",
+        "concepts/xor-agent",
+        "concepts/xor-default-plugins",
+        "concepts/xor-plugin-sandbox-architecture",
+        "concepts/xor-plugin-sandbox-provider",
+        "concepts/xor-profiles",
+        "concepts/xor-sandbox-integration",
+        "concepts/xor-ship-system",
+        "concepts/xor-tool-system",
+        "entities/xor",
+        "sources/SRC-2026-06-03-001",
+        "sources/xor-profiles-and-ship-architecture"
+      ]
+    },
+    {
+      "topic": "xor-plugin-sandbox-provider",
+      "mentionedBy": [
+        "concepts/xor-agent-loop",
+        "concepts/xor-agent",
+        "concepts/xor-default-plugins",
+        "concepts/xor-plugin-sandbox-architecture",
+        "concepts/xor-profiles",
+        "concepts/xor-sandbox-integration",
+        "concepts/xor-ship-system",
+        "concepts/xor-tool-system",
+        "entities/xor"
+      ]
+    },
+    {
+      "topic": "xor-sandbox-integration",
+      "mentionedBy": [
+        "concepts/xor-agent-loop",
+        "concepts/xor-agent",
+        "concepts/xor-default-plugins",
+        "concepts/xor-plugin-sandbox-architecture",
+        "concepts/xor-plugin-sandbox-provider",
+        "concepts/xor-profiles",
+        "concepts/xor-ship-system",
+        "concepts/xor-tool-system",
+        "entities/xor",
+        "sources/SRC-2026-06-03-001",
+        "sources/xor-profiles-and-ship-architecture"
+      ]
+    },
+    {
+      "topic": "xor-profiles",
+      "mentionedBy": [
+        "concepts/xor-agent-loop",
+        "concepts/xor-cli-modes",
+        "concepts/xor-cli",
+        "concepts/xor-configuration",
+        "concepts/xor-default-plugins",
+        "concepts/xor-extension-system",
+        "concepts/xor-plugin-sandbox-architecture",
+        "concepts/xor-plugin-sandbox-provider",
+        "concepts/xor-sandbox-integration",
+        "concepts/xor-ship-system",
+        "entities/xor",
+        "sources/SRC-2026-06-03-001",
+        "sources/xor-profiles-and-ship-architecture"
+      ]
+    },
+    {
+      "topic": "xor-agent-loop",
+      "mentionedBy": [
+        "concepts/xor-agent",
+        "concepts/xor-compaction",
+        "concepts/xor-context-files",
+        "concepts/xor-default-plugins",
+        "concepts/xor-extension-system",
+        "concepts/xor-llm-message-types",
+        "concepts/xor-message-queue",
+        "concepts/xor-prompt-templates",
+        "concepts/xor-session-management",
+        "concepts/xor-skill-system",
+        "concepts/xor-tool-system-architecture",
+        "concepts/xor-tool-system",
+        "entities/xor",
+        "sources/SRC-2026-06-03-001",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-tool-system-architecture",
+      "mentionedBy": [
+        "concepts/xor-agent",
+        "entities/xor",
+        "sources/SRC-2026-06-03-001",
+        "sources/pi-tools-deep-dive",
+        "sources/sandbox-provider-not-subprocess-extension"
+      ]
+    },
+    {
+      "topic": "xor-compaction",
+      "mentionedBy": [
+        "concepts/xor-agent",
+        "concepts/xor-configuration",
+        "concepts/xor-file-tracking",
+        "concepts/xor-session-management",
+        "concepts/xor-tool-system-architecture",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-skill-system",
+      "mentionedBy": [
+        "concepts/xor-agent",
+        "concepts/xor-prompt-templates",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-prompt-templates",
+      "mentionedBy": [
+        "concepts/xor-agent",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-context-files",
+      "mentionedBy": [
+        "concepts/xor-agent",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-file-tracking",
+      "mentionedBy": [
+        "concepts/xor-agent",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-plugin-sandbox-architecture",
+      "mentionedBy": [
+        "concepts/xor-agent",
+        "entities/xor",
+        "sources/SRC-2026-06-03-001"
+      ]
+    },
+    {
+      "topic": "xor-default-plugins",
+      "mentionedBy": [
+        "concepts/xor-agent",
+        "concepts/xor-plugin-sandbox-architecture",
+        "concepts/xor-plugin-sandbox-provider",
+        "concepts/xor-sandbox-integration",
+        "entities/xor"
+      ]
+    },
+    {
+      "topic": "xor-llm",
+      "mentionedBy": [
+        "concepts/xor-agent",
+        "concepts/xor-cli",
+        "concepts/xor-llm-message-types",
+        "concepts/xor-llm-model-system",
+        "concepts/xor-llm-provider-system",
+        "concepts/xor-llm-thinking"
+      ]
+    },
+    {
+      "topic": "xor-cli",
+      "mentionedBy": [
+        "concepts/xor-agent",
+        "concepts/xor-auto-retry",
+        "concepts/xor-cli-interface",
+        "concepts/xor-cli-modes",
+        "concepts/xor-configuration",
+        "concepts/xor-editor",
+        "concepts/xor-keybindings",
+        "concepts/xor-llm",
+        "concepts/xor-message-queue",
+        "concepts/xor-output-display",
+        "concepts/xor-profiles",
+        "concepts/xor-ship-system",
+        "concepts/xor-theme-system"
+      ]
+    },
+    {
+      "topic": "xor-llm-provider-system",
+      "mentionedBy": [
+        "concepts/xor-auto-retry",
+        "concepts/xor-configuration",
+        "concepts/xor-llm-message-types",
+        "concepts/xor-llm-model-system",
+        "concepts/xor-llm",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-message-queue",
+      "mentionedBy": [
+        "concepts/xor-auto-retry",
+        "concepts/xor-cli",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-cli-modes",
+      "mentionedBy": [
+        "concepts/xor-cli-interface",
+        "concepts/xor-cli",
+        "concepts/xor-editor",
+        "concepts/xor-keybindings",
+        "concepts/xor-message-queue",
+        "concepts/xor-output-display",
+        "concepts/xor-profiles",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-configuration",
+      "mentionedBy": [
+        "concepts/xor-cli-interface",
+        "concepts/xor-cli",
+        "concepts/xor-context-files",
+        "concepts/xor-profiles",
+        "concepts/xor-ship-system",
+        "concepts/xor-tool-system",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-cli-interface",
+      "mentionedBy": [
+        "concepts/xor-cli-modes",
+        "concepts/xor-cli",
+        "concepts/xor-configuration",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-ship-system",
+      "mentionedBy": [
+        "concepts/xor-cli-modes",
+        "concepts/xor-cli",
+        "concepts/xor-configuration",
+        "concepts/xor-default-plugins",
+        "concepts/xor-extension-system",
+        "concepts/xor-plugin-sandbox-architecture",
+        "concepts/xor-plugin-sandbox-provider",
+        "concepts/xor-profiles",
+        "concepts/xor-sandbox-integration",
+        "entities/xor",
+        "sources/SRC-2026-06-03-001",
+        "sources/xor-profiles-and-ship-architecture"
+      ]
+    },
+    {
+      "topic": "xor-editor",
+      "mentionedBy": [
+        "concepts/xor-cli",
+        "concepts/xor-keybindings",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-output-display",
+      "mentionedBy": [
+        "concepts/xor-cli",
+        "concepts/xor-theme-system",
+        "concepts/xor-tool-system-architecture",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-theme-system",
+      "mentionedBy": [
+        "concepts/xor-cli",
+        "concepts/xor-output-display",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-keybindings",
+      "mentionedBy": [
+        "concepts/xor-cli",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-auto-retry",
+      "mentionedBy": [
+        "concepts/xor-cli",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-plugin-sandbox-provider#local-default-provider",
+      "mentionedBy": [
+        "concepts/xor-default-plugins"
+      ]
+    },
+    {
+      "topic": "xor-llm-thinking",
+      "mentionedBy": [
+        "concepts/xor-llm-model-system",
+        "concepts/xor-llm",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "xor-llm-model-system",
+      "mentionedBy": [
+        "concepts/xor-llm-provider-system",
+        "concepts/xor-llm-thinking",
+        "concepts/xor-llm",
+        "entities/xor",
+        "sources/xor-subsystem-specs-created"
+      ]
+    },
+    {
+      "topic": "InitialThoughts",
+      "mentionedBy": [
+        "entities/xor",
+        "sources/xor-project-initialization"
+      ]
+    },
+    {
+      "topic": "earendil-works",
+      "mentionedBy": [
+        "sources/SRC-2026-05-29-002",
+        "sources/SRC-2026-05-29-003"
+      ]
+    },
+    {
+      "topic": "mario-zechner",
+      "mentionedBy": [
+        "sources/SRC-2026-05-29-002"
+      ]
+    },
+    {
+      "topic": "session-management",
+      "mentionedBy": [
+        "sources/SRC-2026-05-29-002"
+      ]
+    },
+    {
+      "topic": "extension-system",
+      "mentionedBy": [
+        "sources/SRC-2026-05-29-002",
+        "sources/SRC-2026-05-29-004"
+      ]
+    },
+    {
+      "topic": "skill-system",
+      "mentionedBy": [
+        "sources/SRC-2026-05-29-004"
+      ]
+    },
+    {
+      "topic": "package-management",
+      "mentionedBy": [
+        "sources/SRC-2026-05-29-004"
+      ]
+    },
+    {
+      "topic": "prompt-templates",
+      "mentionedBy": [
+        "sources/SRC-2026-05-29-004"
+      ]
+    },
+    {
+      "topic": "proposal 003",
+      "mentionedBy": [
+        "sources/extension-context-proxy-pattern"
+      ]
+    }
+  ],
+  "generated": "2026-06-04T00:10:13.927Z"
+}

@@ -21,7 +21,7 @@ The middle layer of the [[three-layer-architecture]]. An agent harness provides 
 
 Implemented as `@earendil-works/pi-agent-core`.
 
-## In Caloric
+## In Xor
 
 Will be implemented as a Go package, currently in planning phase.
 
@@ -29,5 +29,5 @@ Will be implemented as a Go package, currently in planning phase.
 
 - [[three-layer-architecture]]
 - [[llm-library]]
-- [[caloric]]
+- [[xor]]
 - [[pi-coding-agent]]

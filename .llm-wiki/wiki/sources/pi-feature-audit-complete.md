@@ -31,7 +31,7 @@ Completed a full feature audit of [[pi-coding-agent]] v0.76.0 using direct doc r
 19. **Keybindings** — 13 categories, custom configuration
 20. **File Tracking** — cumulative read/modified files across compactions
 
-Each feature has a priority rating (Must-have / Should-have / Nice-to-have) for [[caloric]] planning. Scout also mapped the full compiled module layout (147 JS files, 144 DTS), 40+ extension examples, and 13 SDK progressive examples.
+Each feature has a priority rating (Must-have / Should-have / Nice-to-have) for [[xor]] planning. Scout also mapped the full compiled module layout (147 JS files, 144 DTS), 40+ extension examples, and 13 SDK progressive examples.
 *Category: research*
 ---
 *Captured: 2026-05-29*

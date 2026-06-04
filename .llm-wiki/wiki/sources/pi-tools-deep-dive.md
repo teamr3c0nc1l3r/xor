@@ -10,7 +10,7 @@ category: research
 # Pi tool system deep dive — 8 architectural patterns mapped
 Performed a deep-dive on [[pi-coding-agent]]'s tool system by reading all 7 tool type declarations (read, write, edit, bash, grep, find, ls), 6 infrastructure module types (truncation, file-mutation-queue, edit-diff, output-accumulator, tool-definition-wrapper, path-utils, render-utils), and the core AgentTool/ToolDefinition interfaces from pi-agent-core.
 
-Key patterns captured in [[caloric-tool-system-architecture]]:
+Key patterns captured in [[xor-tool-system-architecture]]:
 
 1. **Two-tier type system** — ToolDefinition (rich, extension-facing) → AgentTool (lean, runtime-facing), bridged by wrapToolDefinition
 2. **Pluggable Operations** — Every tool has an *Operations interface (Read, Write, Edit, Bash, Grep, Find, Ls) that abstracts I/O for local/SSH/container/sandbox
@@ -21,7 +21,7 @@ Key patterns captured in [[caloric-tool-system-architecture]]:
 7. **File mutation queue** — Per-file serialization via withFileMutationQueue for concurrent safety
 8. **Output accumulator** — Rolling tail buffer + temp file spill for streaming bash output
 
-All patterns given Go interface/type translations. The page supersedes the earlier [[caloric-tool-system]] with implementation-level detail.
+All patterns given Go interface/type translations. The page supersedes the earlier [[xor-tool-system]] with implementation-level detail.
 *Category: research*
 ---
 *Captured: 2026-05-29*

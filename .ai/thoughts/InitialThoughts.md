@@ -1,4 +1,4 @@
-So `caloric` (all lowercase) will be an AI agent and a framework for AI coding agents written in Go. Heavily inspired by Pi.
+So `xor` (all lowercase) will be an AI agent and a framework for AI coding agents written in Go. Heavily inspired by Pi.
 
 We'll take Pi's three-layer approach where they have the agent harness, the LLN library, and the coding agent CLI as separate packages that wrap each other concentrically
 

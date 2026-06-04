@@ -6,7 +6,7 @@ created: 2026-05-29
 
 # Pi Coding Agent
 
-Pi is a minimal terminal coding harness by Mario Zechner (badlogicgames), MIT-licensed. It powers the [[caloric]] project as the primary design reference.
+Pi is a minimal terminal coding harness by Mario Zechner (badlogicgames), MIT-licensed. It powers the [[xor]] project as the primary design reference.
 
 ## Architecture
 
@@ -26,4 +26,4 @@ See [[pi-feature-spec]] for the comprehensive audit of every feature, subsystem,
 
 - [[three-layer-architecture]]
 - [[pi-feature-spec]]
-- [[caloric]]
+- [[xor]]

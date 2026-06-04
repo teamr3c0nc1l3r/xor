@@ -20,7 +20,7 @@ The bottom layer of the [[three-layer-architecture]]. A core library for interac
 
 Implemented as `@earendil-works/pi-ai`.
 
-## In Caloric
+## In Xor
 
 Will be implemented as a Go package, currently in planning phase.
 
@@ -28,5 +28,5 @@ Will be implemented as a Go package, currently in planning phase.
 
 - [[three-layer-architecture]]
 - [[agent-harness]]
-- [[caloric]]
+- [[xor]]
 - [[pi-coding-agent]]

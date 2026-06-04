@@ -1,4 +1,4 @@
-# Proposal 001: Caloric Architecture Overview
+# Proposal 001: Xor Architecture Overview
 
 **Status:** Draft
 **Date:** 2026-05-29
@@ -6,22 +6,22 @@
 
 ## Motivation
 
-Caloric is an AI coding agent and framework for building AI coding agents, written in Go. It is heavily inspired by [Pi](@home/k/.local/lib/node_modules/@earendil-works/pi-coding-agent/README.md)'s three-layer concentric architecture.
+Xor is an AI coding agent and framework for building AI coding agents, written in Go. It is heavily inspired by [Pi](@home/k/.local/lib/node_modules/@earendil-works/pi-coding-agent/README.md)'s three-layer concentric architecture.
 
 ## Three-Layer Architecture
 
 ```
 ┌─────────────────────────────────────────────┐
-│          caloric-cli (CLI Layer)             │
+│          xor-cli (CLI Layer)                 │
 │  Terminal interface, TUI, interactive mode,  │
 │  print/JSON/RPC modes                        │
 │  ┌───────────────────────────────────────┐   │
-│  │      caloric-agent (Agent Layer)       │   │
+│  │      xor-agent (Agent Layer)           │   │
 │  │  Agent harness: tool execution,        │   │
 │  │  session management, agent loop,       │   │
 │  │  extensions, skills, compaction        │   │
 │  │  ┌─────────────────────────────────┐   │   │
-│  │  │     caloric-llm (LLM Layer)      │   │   │
+│  │  │     xor-llm (LLM Layer)          │   │   │
 │  │  │  Provider abstraction, messages, │   │   │
 │  │  │  streaming, tool formats,        │   │   │
 │  │  │  token counting, caching         │   │   │
@@ -32,7 +32,7 @@ Caloric is an AI coding agent and framework for building AI coding agents, writt
 
 ## Layer Details
 
-### 1. `caloric-llm` — Core LLM Library
+### 1. `xor-llm` — Core LLM Library
 
 The bottom layer provides a unified Go interface for interacting with LLM providers.
 
@@ -92,7 +92,7 @@ type ContentBlock struct {
 - Prompt caching headers
 - Thinking/Extended thinking support
 
-### 2. `caloric-agent` — Agent Framework
+### 2. `xor-agent` — Agent Framework
 
 The middle layer provides the agent harness — the runtime for coding agents.
 
@@ -101,7 +101,7 @@ The middle layer provides the agent harness — the runtime for coding agents.
 ```go
 // Agent is the core agent loop
 type Agent struct {
-    LLM      caloric_llm.Provider
+    LLM      xor_llm.Provider
     Tools    map[string]Tool
     Session  *Session
     Hooks    Hooks
@@ -117,7 +117,7 @@ type Tool struct {
 // Session manages conversation state
 type Session struct {
     ID        string
-    Messages  []caloric_llm.Message
+    Messages  []xor_llm.Message
     Metadata  map[string]any
 }
 
@@ -125,8 +125,8 @@ type Session struct {
 type Hooks struct {
     BeforeTool  []func(ctx context.Context, call ToolCall) error
     AfterTool   []func(ctx context.Context, call ToolCall, result string) error
-    BeforeLLMCall []func(ctx context.Context, req *caloric_llm.Request) error
-    AfterLLMCall  []func(ctx context.Context, req *caloric_llm.Request, resp *caloric_llm.Response) error
+    BeforeLLMCall []func(ctx context.Context, req *xor_llm.Request) error
+    AfterLLMCall  []func(ctx context.Context, req *xor_llm.Request, resp *xor_llm.Response) error
     OnError     []func(ctx context.Context, err error)
 }
 ```
@@ -149,7 +149,7 @@ type Hooks struct {
 - Hook/extension system
 - Skill system (loading SKILL.md and appending to system prompt)
 
-### 3. `caloric-cli` — Coding Agent CLI
+### 3. `xor-cli` — Coding Agent CLI
 
 The top layer provides the terminal interface.
 
@@ -158,16 +158,16 @@ The top layer provides the terminal interface.
 - `print` — Non-interactive: prompt → response → exit
 - `json` — JSON-line event output for tooling
 - `rpc` — Stdin/stdout JSONL protocol for process integration
-- `embed` — Library mode (via caloric-agent directly)
+- `embed` — Library mode (via xor-agent directly)
 
 **CLI commands:**
-- `caloric` — Start interactive session (default)
-- `caloric -p "prompt"` — Print mode
-- `caloric --mode json` — JSON mode
-- `caloric --mode rpc` — RPC mode
-- `caloric --provider anthropic --model claude-sonnet-4`
-- `caloric --session <path>` — Resume session
-- `caloric --no-session` — Ephemeral mode
+- `xor` — Start interactive session (default)
+- `xor -p "prompt"` — Print mode
+- `xor --mode json` — JSON mode
+- `xor --mode rpc` — RPC mode
+- `xor --provider anthropic --model claude-sonnet-4`
+- `xor --session <path>` — Resume session
+- `xor --no-session` — Ephemeral mode
 
 **Interactive mode features:**
 - Message editor with common keybindings
@@ -179,8 +179,8 @@ The top layer provides the terminal interface.
 ## Go Module Structure
 
 ```
-caloric/
-├── caloric-llm/
+xor/
+├── xor-llm/
 │   ├── go.mod
 │   ├── provider.go          # Provider interface
 │   ├── types.go             # Message, Request, Response, ContentBlock
@@ -195,7 +195,7 @@ caloric/
 │   └── openrouter/
 │       └── provider.go      # OpenRouter provider
 │
-├── caloric-agent/
+├── xor-agent/
 │   ├── go.mod
 │   ├── agent.go             # Core agent loop
 │   ├── session.go           # Session management
@@ -214,7 +214,7 @@ caloric/
 │       ├── store.go         # Session storage (JSONL files)
 │       └── tree.go          # Session tree/branching
 │
-├── caloric-cli/
+├── xor-cli/
 │   ├── go.mod
 │   ├── main.go              # CLI entry point
 │   ├── config.go            # Configuration loading
@@ -247,9 +247,9 @@ caloric/
 ### 2. Go Workspace for modules
 - Use `go.work` to develop all three modules together
 - Each module has its own `go.mod` for independent versioning
-- `caloric-llm` has zero dependencies beyond Go stdlib + HTTP
-- `caloric-agent` depends on `caloric-llm`
-- `caloric-cli` depends on `caloric-agent`
+- `xor-llm` has zero dependencies beyond Go stdlib + HTTP
+- `xor-agent` depends on `xor-llm`
+- `xor-cli` depends on `xor-agent`
 
 ### 3. Extension System
 - Pi uses TypeScript extensions loaded at runtime via Jiti
@@ -264,29 +264,29 @@ caloric/
 ### 4. Session Format
 - JSONL files with tree structure (matching Pi's approach)
 - Each entry has `id` and `parentId` for branching
-- Stored in `~/.caloric/sessions/` organized by working directory
+- Stored in `~/.xor/sessions/` organized by working directory
 
 ### 5. Configuration
-- `~/.caloric/config.yaml` (global)
-- `.caloric/config.yaml` (project-local, overrides global)
+- `~/.xor/config.yaml` (global)
+- `.xor/config.yaml` (project-local, overrides global)
 - YAML over JSON for better readability in config files
 
 ## Implementation Plan
 
 ### Phase 1: Foundation (Weeks 1-2)
 - [ ] Initialize Go workspace and module stubs
-- [ ] Implement `caloric-llm` core types and Provider interface
+- [ ] Implement `xor-llm` core types and Provider interface
 - [ ] Implement Anthropic provider (primary provider)
 - [ ] Basic token counting
 
 ### Phase 2: Agent Core (Weeks 3-4)
-- [ ] Implement `caloric-agent` agent loop
+- [ ] Implement `xor-agent` agent loop
 - [ ] Implement built-in tools: read, write, edit, bash
 - [ ] Session management with JSONL storage
 - [ ] Context window tracking
 
 ### Phase 3: CLI (Weeks 5-6)
-- [ ] Implement `caloric-cli` with print mode
+- [ ] Implement `xor-cli` with print mode
 - [ ] Implement basic interactive mode (bubbletea or similar TUI)
 - [ ] Configuration loading
 - [ ] Provider selection
@@ -316,7 +316,7 @@ caloric/
 - [[Pi Coding Agent README|sources/SRC-2026-05-29-002]]
 - [[Pi Coding Agent package.json|sources/SRC-2026-05-29-003]]
 - [[Pi Architecture Overview|sources/SRC-2026-05-29-004]]
-- [[caloric]] entity page
+- [[xor]] entity page
 - [[three-layer-architecture]] concept
 - [[agent-harness]] concept
 - [[llm-library]] concept

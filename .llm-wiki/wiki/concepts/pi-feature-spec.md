@@ -6,7 +6,7 @@ created: 2026-05-29
 
 # Pi Feature Spec
 
-**Audience:** [[caloric]] planning. This document inventories every feature, subsystem, and capability of [[pi-coding-agent]] (v0.76.0) for deciding what to port to Caloric and in what priority.
+**Audience:** [[xor]] planning. This document inventories every feature, subsystem, and capability of [[pi-coding-agent]] (v0.76.0) for deciding what to port to Xor and in what priority.
 
 ---
 
@@ -57,7 +57,7 @@ The core runtime: receive user input → call LLM → execute tool calls → ret
 | Feature | Description | Priority | Notes |
 |---------|-------------|----------|-------|
 | JSONL format | Tree-structured entries with id/parentId | Must-have | v3 format |
-| Auto-save | Per working directory in ~/.caloric/sessions/ | Must-have | |
+| Auto-save | Per working directory in ~/.xor/sessions/ | Must-have | |
 | /resume | Interactive session picker with search/delete | Must-have | |
 | /new | Start fresh session | Must-have | |
 | /name | Human-readable session display name | Must-have | |
@@ -341,8 +341,8 @@ The core runtime: receive user input → call LLM → execute tool calls → ret
 
 | Feature | Description | Priority |
 |---------|-------------|----------|
-| Global config | ~/.caloric/config.yaml | Must-have |
-| Project config | .caloric/config.yaml | Must-have |
+| Global config | ~/.xor/config.yaml | Must-have |
+| Project config | .xor/config.yaml | Must-have |
 | CLI overrides | Flags > config > defaults | Must-have |
 | Context files | AGENTS.md / SYSTEM.md walking | Must-have |
 | System prompt override | .pi/SYSTEM.md (replace) | Should-have |
@@ -403,7 +403,7 @@ These are features that could be deferred or handled differently:
 
 ## Key Integrations
 
-| Integration | Pi Approach | Caloric Priority |
+| Integration | Pi Approach | Xor Priority |
 |-------------|-------------|-----------------|
 | Provider auth | OAuth subscription + API keys | API keys first |
 | Shell | Spawn subprocess, bash tool | Same approach |
@@ -419,7 +419,7 @@ These are features that could be deferred or handled differently:
 
 - [[pi-coding-agent]]
 - [[three-layer-architecture]]
-- [[caloric]]
+- [[xor]]
 - [[SRC-2026-05-29-002]] — Pi README
 - [[SRC-2026-05-29-003]] — Pi package.json
 - [[SRC-2026-05-29-004]] — Pi docs overview

@@ -6,23 +6,23 @@ created: 2026-05-29
 
 # Three-Layer Architecture
 
-The three-layer concentric architecture pattern used by [[pi-coding-agent]] and adopted by [[caloric]].
+The three-layer concentric architecture pattern used by [[pi-coding-agent]] and adopted by [[xor]].
 
 ## Structure
 
 The layers wrap each other concentrically, each building on the one below:
 
-```
-┌─────────────────────────────┐
-│   CLI Layer (caloric-cli)   │ ← Terminal interface, interactive & non-interactive modes
-│  ┌───────────────────────┐  │
-│  │ Agent Layer (caloric) │  │ ← Agent harness: tools, sessions, agent logic
-│  │ ┌─────────────────┐   │  │
-│  │ │ LLM Layer       │   │  │ ← Core LLM toolkit: providers, messages, streaming
-│  │ │ (caloric-llm)   │   │  │
-│  │ └─────────────────┘   │  │
-│  └───────────────────────┘  │
-└─────────────────────────────┘
+```mermaid
+graph TD
+    subgraph XORCLI["CLI Layer (xor-cli) — Terminal interface, interactive and non-interactive modes"]
+        subgraph XORAGT["Agent Layer (xor-agent) — Agent harness: tools, sessions, agent logic"]
+            subgraph XORLLM["LLM Layer (xor-llm) — Core LLM toolkit: providers, messages, streaming"]
+                LLM_CORE["xor-llm"]
+            end
+            AGT_CORE["xor-agent"]
+        end
+        CLI_CORE["xor-cli"]
+    end
 ```
 
 ## Benefits
@@ -41,7 +41,7 @@ Pi implements this as:
 
 ## Related
 
-- [[caloric]] — Project adopting this pattern
+- [[xor]] — Project adopting this pattern
 - [[pi-coding-agent]] — Original implementation
 - [[agent-harness]] — The middle layer
 - [[llm-library]] — The bottom layer
