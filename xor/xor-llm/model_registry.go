@@ -7,6 +7,11 @@ import (
 
 // BuiltInModelRegistry is a concrete, thread-safe implementation of
 // ModelRegistry using an in-memory map and slice.
+//
+// NOTE: OpenCode Go models are NOT pre-populated here.
+// They are fetched dynamically from the OpenCode Go API's /v1/models
+// endpoint and cached by the opencodego.Provider.Models() method with a
+// 5-minute TTL. See xor/xor-llm/opencodego/provider.go for details.
 type BuiltInModelRegistry struct {
 	mu     sync.RWMutex
 	models []Model

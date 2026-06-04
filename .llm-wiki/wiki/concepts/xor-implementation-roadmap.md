@@ -25,7 +25,7 @@ parent: xor-agent
 | 9 | Bubble Tea Interactive TUI | xor launches interactive TUI | Phase 1, Phase 3, Bubble Tea | 2-3 weeks |
 | 10 | TUI Editor & Output Polish | @ completion, diffs, themes | Phase 9 | 1-2 weeks |
 | 11 | Additional LLM Providers | --provider openai works | Phase 0 | 1 week |
-| 12 | Ship Pipeline | xor ship produces standalone binary | Phase 7, Phase 6 | 1 week |
+| 12 | Ship Pipeline | xor ship produces standalone binary | After Phase 14 completes | 1 week |
 | 13 | Message Queue & Retry | Steering/follow-up + retry on 429 | Phase 1 | 1 week |
 | 14 | TypeScript Agent SDK | TS program spawns XOR, sends prompt, streams response | Phase 5 (Capnp), Phase 1 | 2 weeks |
 
@@ -46,8 +46,7 @@ graph TD
     P9[Phase 9: Bubble Tea TUI] --> P10[Phase 10: TUI Polish]
     P1 --> P9
     P3 --> P9
-    P7 --> P12[Phase 12: Ship Pipeline]
-    P6 --> P12
+    P14 --> P12[Phase 12: Ship Pipeline]
     P5 --> P14[Phase 14: TypeScript SDK]
 ```
 
@@ -58,8 +57,10 @@ graph TD
 - **Phase 2** → 5, 6
 - **Phase 5** → 14
 - **Phase 3** → 4, 9
-- **Phase 6+7** → 12
+- **Phase 14** → 12
 - **Phase 9** → 10
+
+> **Note:** Phase 12 (Ship Pipeline) is post-MVP. It requires a working agent first, and the TypeScript SDK before packaging.
 
 ## Technology Stack
 

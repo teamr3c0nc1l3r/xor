@@ -1,3 +1,7 @@
 go 1.23
 
-use ./xor-llm
+use (
+	./xor-agent
+	./xor-cli
+	./xor-llm
+)
