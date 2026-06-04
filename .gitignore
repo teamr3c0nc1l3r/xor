@@ -10,3 +10,8 @@ Thumbs.db
 .llm-wiki/raw/
 .llm-wiki/meta/
 .llm-wiki/.llm-wiki.db
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key

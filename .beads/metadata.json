@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "caloric",
+  "project_id": "af17d6a0-8259-4a6b-9a20-0099497cfc1d"
+}
