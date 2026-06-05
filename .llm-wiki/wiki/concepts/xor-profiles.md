@@ -13,6 +13,8 @@ parent: xor-cli
 
 Profiles are named bundles of configuration that govern an agent session. They encapsulate sandbox settings, tool configuration, extensions, provider selection, and UI preferences into a single selectable unit.
 
+> **Phase 12 (Ship) feature** — The profile system is part of the Ship pipeline. For now, `config.yaml` is the main configuration interface. Profiles will become the primary unit of configuration when `xor ship` is implemented. The inheritance and deep-merge design documented here is preserved for that future implementation.
+
 ## Concept
 
 A profile is the **identity of a Xor binary**. When you ship a binary, you ship a profile baked into it. During development, you can select profiles at startup:
@@ -25,6 +27,15 @@ xor --profile default
 
 The binary ships with a **built-in default profile**. User-created profiles live in `~/.xor/profiles/`.
 
+## Model Resolution
+
+The `--model` flag supports:
+- `provider/model-id` — select model from a specific provider
+- `model-id:thinking-level` — shorthand to set both model and thinking level (e.g., `deepseek:high`)
+- Glob patterns — `*coder*` matches any model ID containing "coder"
+
+`--provider` flag selects provider independently of model. When both are specified, model's provider prefix takes precedence.
+
 ## Profile Format
 
 ```yaml
@@ -34,15 +45,17 @@ description: "Hardened profile for security-sensitive development"
 extends: default              # ← profile inheritance
 
 provider:
-  name: anthropic
-  model: claude-sonnet-4
+  name: opencodego
+  model: deepseek-v4-flash
   thinking: medium
 
 sandbox:
-  mode: gvisor
-  defaultImage: "alpine:latest"
-  network: none
-  writable: false
+  provider: gvisor              # plugin-based sandbox provider
+  config:
+    timeout: 30
+    network: none
+    writable: false
+    rootfs: "alpine:latest"
   policy: deny-all            # only allowlisted tools
 
 tools:
@@ -81,7 +94,9 @@ Profiles can extend other profiles using the `extends` field. Resolution is deep
 # default.yaml (ships with Xor)
 name: default
 sandbox:
-  mode: none
+  provider: local               # no isolation by default
+  config:
+    network: full
 tools:
   builtin: [read, write, edit, bash, grep, find, ls]
 ui:
@@ -91,8 +106,10 @@ ui:
 name: hardened
 extends: default
 sandbox:
-  mode: gvisor           # overrides default's mode
-  network: none           # adds network restriction
+  provider: gvisor        # overrides default's provider
+  config:
+    network: none          # adds network restriction
+    writable: false
 # tools.builtin and ui.theme inherited from default
 
 # secure-coding.yaml
@@ -127,7 +144,7 @@ Resolution order: left-to-right, each profile's settings merge on top of the pre
 
 ## Profile-Aware Binary
 
-When `xor ship` creates a binary, it embeds a specific profile as the **default**. That binary behaves as if that profile was always selected:
+When `xor ship` creates a binary, it embeds a specific profile as the **default** along with extension binaries and the sandbox runtime. That binary behaves as if that profile was always selected:
 
 ```bash
 # Ship a binary with secure-coding as the default
@@ -138,7 +155,7 @@ xor ship --profile secure-coding --output ./my-agent
 # Equivalent to: xor --profile secure-coding "analyze this codebase"
 ```
 
-The shipped binary still allows `--profile` to select a different profile from disk, but the embedded profile is the default if none is specified.
+The shipped binary still allows `--profile` to select a different profile from disk, but the embedded profile is the default if none is specified. Sandbox providers (local, docker, gvisor) are bundled as extensions alongside the profile at ship time.
 
 ## Default Profile
 
@@ -149,13 +166,15 @@ name: default
 description: "Default Xor agent profile"
 
 provider:
-  name: anthropic
-  model: claude-sonnet-4
+  name: opencodego
+  model: deepseek-v4-flash
   thinking: medium
 
 sandbox:
-  mode: none                    # sandbox disabled by default
-  defaultImage: "alpine:latest"
+  provider: local               # plugin-based sandbox; 'local' = no isolation
+  config:
+    timeout: 30
+    network: full
 
 tools:
   builtin: [read, write, edit, bash, grep, find, ls]

@@ -14,6 +14,28 @@ type CLIFlags struct {
 	// Model is the LLM model identifier.
 	Model string
 
+	// Provider overrides the configured provider name.
+	Provider string
+
+	// MaxTokens overrides the max tokens for completions.
+	// MaxTokensSet is true when --max-tokens was explicitly provided.
+	MaxTokens      int
+	MaxTokensSet   bool
+
+	// Temperature overrides the model temperature.
+	// TemperatureSet is true when --temperature was explicitly provided.
+	Temperature    float64
+	TemperatureSet bool
+
+	// SessionDir overrides the session storage directory.
+	SessionDir string
+
+	// SystemPrompt overrides the agent system prompt.
+	SystemPrompt string
+
+	// ConfigPath points to an explicit config file.
+	ConfigPath string
+
 	// Version requests printing the version string.
 	Version bool
 
@@ -23,19 +45,50 @@ type CLIFlags struct {
 
 // ParseFlags parses command-line flags and returns a CLIFlags struct.
 // If the prompt is not provided via -p, the first positional argument is used.
+//
+// Note: some flags use a custom flag.FlagSet to support "set" tracking.
+// MaxTokens and Temperature use a helper pattern to detect explicit vs. default.
 func ParseFlags() CLIFlags {
 	var flags CLIFlags
 
+	// Standard flags.
 	flag.StringVar(&flags.Prompt, "p", "", "Prompt text (the user message for the agent)")
-	flag.StringVar(&flags.Model, "model", "deepseek-v4-flash", "Model ID to use for completions")
+	flag.StringVar(&flags.Model, "model", "", "Model ID to use (overrides config)")
+	flag.StringVar(&flags.Provider, "provider", "", "Provider name to use (overrides config)")
 	flag.BoolVar(&flags.Version, "v", false, "Show version and exit")
 	flag.BoolVar(&flags.Verbose, "verbose", false, "Enable verbose agent logging")
+	flag.StringVar(&flags.ConfigPath, "config", "", "Path to config file (overrides .xor/config.yaml)")
+	flag.StringVar(&flags.SessionDir, "session-dir", "", "Session storage directory (overrides config)")
+	flag.StringVar(&flags.SystemPrompt, "system-prompt", "", "Custom system prompt (overrides config)")
+
+	// Flags with explicit-set detection.
+	flag.IntVar(&flags.MaxTokens, "max-tokens", 0,
+		"Maximum tokens per LLM call (overrides config)")
+	flag.Float64Var(&flags.Temperature, "temperature", 0,
+		"Model temperature 0.0-2.0 (overrides config)")
+
+	// Store the original flag.FlagSet to query after parsing.
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: xor [flags] [prompt]\n\n")
+		fmt.Fprintf(os.Stderr, "Configuration sources (later overrides earlier):\n")
+		fmt.Fprintf(os.Stderr, "  1. Built-in defaults\n")
+		fmt.Fprintf(os.Stderr, "  2. ~/.xor/config.yaml (global)\n")
+		fmt.Fprintf(os.Stderr, "  3. .xor/config.yaml (project-local)\n")
+		fmt.Fprintf(os.Stderr, "  4. CLI flags (highest priority)\n\n")
 		fmt.Fprintf(os.Stderr, "Flags:\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+
+	// Detect if --max-tokens was explicitly provided.
+	flag.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "max-tokens":
+			flags.MaxTokensSet = true
+		case "temperature":
+			flags.TemperatureSet = true
+		}
+	})
 
 	// Fallback: use first positional argument as prompt.
 	if flags.Prompt == "" && flag.NArg() > 0 {

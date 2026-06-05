@@ -1,0 +1,17 @@
+# xor default configuration
+# Override by creating ~/.xor/config.yaml (global) or .xor/config.yaml (project).
+provider: opencode-go
+model: deepseek-v4-flash
+maxTokens: 16384
+session:
+  dir: ~/.xor/sessions
+  autoSave: true
+agent:
+  maxTokens: 16384
+  temperature: 0
+  maxToolIterations: 25
+providers:
+  opencode-go:
+    baseUrl: https://opencode.ai/zen/go/v1
+    apiType: openai
+verbose: false
