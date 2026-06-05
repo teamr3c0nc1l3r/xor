@@ -17,6 +17,11 @@ type CLIFlags struct {
 	// Provider overrides the configured provider name.
 	Provider string
 
+	// Mode selects the operation mode: "auto", "tui", or "prompt".
+	// "auto" (default) launches TUI when no prompt is given, one-shot otherwise.
+	Mode    string
+	ModeSet bool
+
 	// MaxTokens overrides the max tokens for completions.
 	// MaxTokensSet is true when --max-tokens was explicitly provided.
 	MaxTokens      int
@@ -55,6 +60,8 @@ func ParseFlags() CLIFlags {
 	flag.StringVar(&flags.Prompt, "p", "", "Prompt text (the user message for the agent)")
 	flag.StringVar(&flags.Model, "model", "", "Model ID to use (overrides config)")
 	flag.StringVar(&flags.Provider, "provider", "", "Provider name to use (overrides config)")
+	flag.StringVar(&flags.Mode, "mode", "auto",
+		"Operation mode: 'auto' (default), 'tui', or 'prompt'")
 	flag.BoolVar(&flags.Version, "v", false, "Show version and exit")
 	flag.BoolVar(&flags.Verbose, "verbose", false, "Enable verbose agent logging")
 	flag.StringVar(&flags.ConfigPath, "config", "", "Path to config file (overrides .xor/config.yaml)")
@@ -80,15 +87,21 @@ func ParseFlags() CLIFlags {
 	}
 	flag.Parse()
 
-	// Detect if --max-tokens was explicitly provided.
+	// Detect explicitly-set flags.
 	flag.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "max-tokens":
 			flags.MaxTokensSet = true
 		case "temperature":
 			flags.TemperatureSet = true
+		case "mode":
+			flags.ModeSet = true
 		}
 	})
+
+	// Export flag.Args for main.go import.
+	flagNArg = flag.NArg()
+	flagArgs = flag.Args()
 
 	// Fallback: use first positional argument as prompt.
 	if flags.Prompt == "" && flag.NArg() > 0 {

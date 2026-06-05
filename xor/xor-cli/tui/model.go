@@ -1,0 +1,595 @@
+// Package tui implements the Bubble Tea terminal UI for xor.
+//
+// Layout (bottom-to-top):
+//
+//	[ viewport — scrolling output area ]         ← flexible height
+//	[ thin separator line ]                      ← lipgloss border
+//	[ footer — model | tokens | thinking | cwd ] ← 1 line
+//	[ editor — "> " prompt + textarea input ]    ← ~3 lines
+//
+// The viewport renders ConversationEntry values (user + assistant turns).
+// During streaming, text is appended as plain text (fast path). When the
+// stream completes, the assistant entry is re-rendered through glamour for
+// proper markdown formatting.
+//
+// Phase 1: text streaming only. Tool calls are displayed as informational
+// boxes — execution happens in a subsequent phase.
+package tui
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	xorllm "github.com/earendil-works/xor/xor-llm"
+	xoragent "github.com/earendil-works/xor/xor-agent"
+
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/charmbracelet/bubbles/spinner"
+	"github.com/charmbracelet/bubbles/viewport"
+	"github.com/charmbracelet/bubbles/textarea"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/glamour"
+)
+
+// ---------------------------------------------------------------------------
+// Mode
+// ---------------------------------------------------------------------------
+
+// Mode represents the TUI's operational mode.
+type Mode int
+
+const (
+	// ModeInput — the user can type and submit prompts.
+	ModeInput Mode = iota
+	// ModeStreaming — the agent is generating a response.
+	ModeStreaming
+	// ModeToolExec — tools are being executed (Phase 2).
+	ModeToolExec
+	// ModeError — an unrecoverable error occurred.
+	ModeError
+)
+
+// ---------------------------------------------------------------------------
+// StreamMsg — events from the agent bridge goroutine
+// ---------------------------------------------------------------------------
+
+// StreamMsg carries a streaming event from the agent goroutine to the
+// Bubble Tea update loop. The Type field determines which other fields
+// are populated.
+//
+// Event types:
+//   - "delta"           — text delta to append
+//   - "thinking_delta"  — thinking block delta
+//   - "tool_call"       — tool call appeared (complete, non-streamed)
+//   - "usage"           — token usage update
+//   - "done"            — stream complete
+//   - "error"           — stream error
+type StreamMsg struct {
+	Type       string
+	Text       string
+	Thinking   string
+	ToolCallID string
+	ToolName   string
+	ToolInput  string
+	Error      error
+	Usage      *xorllm.Usage
+}
+
+// ---------------------------------------------------------------------------
+// ToolStatus — lifecycle of a tool call
+// ---------------------------------------------------------------------------
+
+type ToolStatus int
+
+const (
+	ToolPending ToolStatus = iota
+	ToolRunning
+	ToolSuccess
+	ToolError
+)
+
+func (s ToolStatus) String() string {
+	switch s {
+	case ToolPending:
+		return "pending"
+	case ToolRunning:
+		return "running"
+	case ToolSuccess:
+		return "success"
+	case ToolError:
+		return "error"
+	default:
+		return "unknown"
+	}
+}
+
+// ---------------------------------------------------------------------------
+// ToolBox — a single tool-call display box
+// ---------------------------------------------------------------------------
+
+type ToolBox struct {
+	ID        string
+	ToolName  string
+	Arguments string
+	Output    string
+	Status    ToolStatus
+	Collapsed bool
+}
+
+// ---------------------------------------------------------------------------
+// ConversationEntry — one turn in the conversation
+// ---------------------------------------------------------------------------
+
+type ConversationEntry struct {
+	Role        string // "user" or "assistant"
+	Text        string // plain text (accumulated during streaming)
+	Rendered    string // glamour-rendered markdown (set on completion)
+	Thinking    string
+	ToolBoxes   []ToolBox
+	IsStreaming bool
+	HasRendered bool
+	Timestamp   time.Time
+}
+
+// ---------------------------------------------------------------------------
+// EditorModel — wraps textarea with history
+// ---------------------------------------------------------------------------
+
+type EditorModel struct {
+	inner      textarea.Model
+	history    []string
+	historyIdx int // -1 = new input; 0..len-1 = browsing history
+	prompt     string
+}
+
+// NewEditor creates an editor with the given prompt string.
+func NewEditor(prompt string) EditorModel {
+	ta := textarea.New()
+	ta.Prompt = prompt
+	ta.Placeholder = "Type a message... (Enter to send, Esc to abort)"
+	ta.ShowLineNumbers = false
+	ta.CharLimit = 0
+	ta.Focus()
+
+	ta.KeyMap.InsertNewline.Unbind() // Enter submits instead of newline
+	// Shift+Enter for newline is handled by key binding
+
+	return EditorModel{
+		inner:      ta,
+		history:    make([]string, 0),
+		historyIdx: -1,
+		prompt:     prompt,
+	}
+}
+
+// ---------------------------------------------------------------------------
+// FooterModel — status bar
+// ---------------------------------------------------------------------------
+
+type FooterModel struct {
+	ModelName   string
+	TokenCount  int
+	Thinking    string
+	CWD         string
+	Visible     bool
+}
+
+// ---------------------------------------------------------------------------
+// Styles — all lipgloss styles
+// ---------------------------------------------------------------------------
+
+// Styles holds the complete set of lipgloss styles used throughout the TUI.
+type Styles struct {
+	// Base
+	Base lipgloss.Style
+
+	// Separator
+	Separator lipgloss.Style
+
+	// Role labels
+	UserLabel      lipgloss.Style
+	AssistantLabel lipgloss.Style
+
+	// Content
+	UserContent    lipgloss.Style
+	AssistantContent lipgloss.Style
+
+	// Status
+	ErrorStyle   lipgloss.Style
+	WarningStyle lipgloss.Style
+	MutedStyle   lipgloss.Style
+
+	// Thinking
+	ThinkingStyle lipgloss.Style
+
+	// Editor / prompt
+	EditorStyle lipgloss.Style
+	FooterStyle lipgloss.Style
+	PromptStyle lipgloss.Style
+
+	// Tool boxes
+	ToolBoxBorder lipgloss.Style
+	ToolPending   lipgloss.Style
+	ToolRunning   lipgloss.Style
+	ToolSuccess   lipgloss.Style
+	ToolError     lipgloss.Style
+	ToolTitle     lipgloss.Style
+	ToolBody      lipgloss.Style
+}
+
+// NewStyles creates the default style set.
+func NewStyles() Styles {
+	subtle := lipgloss.AdaptiveColor{Light: "#999", Dark: "#555"}
+	accent := lipgloss.AdaptiveColor{Light: "#1a6b8a", Dark: "#4fb3d4"}
+	green := lipgloss.AdaptiveColor{Light: "#2d7d3f", Dark: "#5cb85c"}
+	red := lipgloss.AdaptiveColor{Light: "#b33", Dark: "#f55"}
+	orange := lipgloss.AdaptiveColor{Light: "#c85", Dark: "#e90"}
+	foreground := lipgloss.AdaptiveColor{Light: "#1a1a1a", Dark: "#e0e0e0"}
+	background := lipgloss.AdaptiveColor{Light: "#fafafa", Dark: "#1e1e2e"}
+
+	return Styles{
+		Base: lipgloss.NewStyle().
+			Foreground(foreground).
+			Background(background),
+
+		Separator: lipgloss.NewStyle().
+			Foreground(subtle).
+			MarginTop(0).
+			MarginBottom(0),
+
+		UserLabel: lipgloss.NewStyle().
+			Foreground(accent).
+			Bold(true).
+			MarginTop(0).
+			MarginBottom(0),
+
+		AssistantLabel: lipgloss.NewStyle().
+			Foreground(green).
+			Bold(true).
+			MarginTop(0).
+			MarginBottom(0),
+
+		UserContent: lipgloss.NewStyle().
+			Foreground(foreground).
+			MarginLeft(2).
+			MarginBottom(0),
+
+		AssistantContent: lipgloss.NewStyle().
+			Foreground(foreground).
+			MarginLeft(2).
+			MarginBottom(0),
+
+		ErrorStyle: lipgloss.NewStyle().
+			Foreground(red).
+			Bold(true),
+
+		WarningStyle: lipgloss.NewStyle().
+			Foreground(orange),
+
+		MutedStyle: lipgloss.NewStyle().
+			Foreground(subtle),
+
+		ThinkingStyle: lipgloss.NewStyle().
+			Foreground(subtle).
+			Italic(true),
+
+		EditorStyle: lipgloss.NewStyle().
+			Border(lipgloss.NormalBorder()).
+			BorderForeground(subtle).
+			MarginTop(0),
+
+		FooterStyle: lipgloss.NewStyle().
+			Foreground(subtle).
+			Background(background),
+
+		PromptStyle: lipgloss.NewStyle().
+			Foreground(accent).
+			Bold(true),
+
+		ToolBoxBorder: lipgloss.NewStyle().
+			Border(lipgloss.RoundedBorder()).
+			MarginLeft(4).
+			MarginTop(0).
+			MarginBottom(0).
+			Padding(0, 1),
+
+		ToolPending: lipgloss.NewStyle().
+			Foreground(subtle),
+
+		ToolRunning: lipgloss.NewStyle().
+			Foreground(accent),
+
+		ToolSuccess: lipgloss.NewStyle().
+			Foreground(green),
+
+		ToolError: lipgloss.NewStyle().
+			Foreground(red),
+
+		ToolTitle: lipgloss.NewStyle().
+			Bold(true),
+
+		ToolBody: lipgloss.NewStyle().
+			Foreground(foreground),
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Model — the top-level Bubble Tea model
+// ---------------------------------------------------------------------------
+
+// Model is the root Bubble Tea model for the xor TUI.
+type Model struct {
+	// Dependencies
+	agent *xoragent.Agent
+	ctx   context.Context
+
+	// UI components
+	editor   EditorModel
+	viewport viewport.Model
+	spinner  spinner.Model
+	footer   FooterModel
+
+	// Conversation
+	entries        []ConversationEntry
+	streamingIdx   int // index into entries that is currently being streamed; -1 = none
+
+	// Stream plumbing
+	streamEvents chan StreamMsg
+	mode         Mode
+	abortChan    chan struct{}
+
+	// Tool boxes in-flight
+	activeToolBoxes map[string]*ToolBox
+
+	// Key handling
+	quitPressed bool
+	showQuitMsg bool
+
+	// Window dimensions
+	width  int
+	height int
+
+	// Configuration
+	modelName string
+	cwd       string
+
+	// Thinking config
+	thinking xorllm.ThinkingLevel
+
+	// Animation
+	spinnerActive bool
+
+	// Styles
+	styles Styles
+
+	// Glamour renderer (reused, expensive to create per-entry).
+	// Only accessed from Bubble Tea's single Update/View goroutine.
+	glamourRenderer *glamour.TermRenderer
+}
+
+// NewModel creates a fully initialized Model ready for tea.NewProgram.
+func NewModel(agent *xoragent.Agent, modelName, cwd string) Model {
+	ctx := context.Background()
+
+	s := spinner.New()
+	s.Spinner = spinner.Dot
+	s.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("#4fb3d4"))
+
+	vp := viewport.New(80, 24)
+	vp.Style = lipgloss.NewStyle().Padding(0, 1)
+
+	m := Model{
+		agent:           agent,
+		ctx:             ctx,
+		editor:          NewEditor("> "),
+		viewport:        vp,
+		spinner:         s,
+		footer:          FooterModel{ModelName: modelName, CWD: cwd, Visible: true},
+		entries:         make([]ConversationEntry, 0),
+		streamingIdx:    -1,
+		streamEvents:    nil,
+		mode:            ModeInput,
+		abortChan:       nil,
+		activeToolBoxes: make(map[string]*ToolBox),
+		quitPressed:     false,
+		showQuitMsg:     false,
+		width:           80,
+		height:          24,
+		modelName:       modelName,
+		cwd:             cwd,
+		thinking:        xorllm.ThinkingNone,
+		spinnerActive:   false,
+		styles:          NewStyles(),
+	}
+
+	// Set up glamour renderer with a reasonable default width.
+	m.updateGlamourWidth(78)
+
+	return m
+}
+
+// updateGlamourWidth rebuilds the glamour renderer for the given column width.
+func (m *Model) updateGlamourWidth(width int) {
+
+	r, err := glamour.NewTermRenderer(
+		glamour.WithAutoStyle(),
+		glamour.WithWordWrap(width),
+	)
+	if err != nil {
+		// Fallback: disable glamour by storing nil; view code handles this.
+		m.glamourRenderer = nil
+		return
+	}
+	m.glamourRenderer = r
+}
+
+// renderMarkdown renders markdown text using glamour.
+// Falls back to plain text if the renderer is unavailable.
+func (m *Model) renderMarkdown(text string) string {
+	if m.glamourRenderer == nil || text == "" {
+		return text
+	}
+
+	out, err := m.glamourRenderer.Render(text)
+	if err != nil {
+		return text
+	}
+	return out
+}
+
+// ---------------------------------------------------------------------------
+// Model helpers
+// ---------------------------------------------------------------------------
+
+// AddUserEntry adds a user message as a ConversationEntry and re-renders.
+func (m *Model) AddUserEntry(text string) {
+	entry := ConversationEntry{
+		Role:        "user",
+		Text:        text,
+		HasRendered: true,
+		Timestamp:   time.Now(),
+	}
+	m.entries = append(m.entries, entry)
+	m.streamingIdx = -1
+}
+
+// StartAssistantEntry creates a new assistant entry for streaming into.
+// Returns its index in m.entries.
+func (m *Model) StartAssistantEntry() int {
+	entry := ConversationEntry{
+		Role:        "assistant",
+		Text:        "",
+		IsStreaming: true,
+		HasRendered: false,
+		Timestamp:   time.Now(),
+	}
+	m.entries = append(m.entries, entry)
+	m.streamingIdx = len(m.entries) - 1
+	return m.streamingIdx
+}
+
+// StopStreaming marks the streaming entry as complete and renders it.
+func (m *Model) StopStreaming() {
+	if m.streamingIdx >= 0 && m.streamingIdx < len(m.entries) {
+		m.entries[m.streamingIdx].IsStreaming = false
+		m.entries[m.streamingIdx].Rendered = m.renderMarkdown(
+			m.entries[m.streamingIdx].Text,
+		)
+		m.entries[m.streamingIdx].HasRendered = true
+	}
+	m.streamingIdx = -1
+}
+
+// updateViewport rebuilds the viewport content from all entries and scrolls down.
+func (m *Model) updateViewport() {
+	m.viewport.SetContent(m.buildViewportContent())
+	m.viewport.GotoBottom()
+}
+
+// buildViewportContent renders all conversation entries into a single string.
+func (m *Model) buildViewportContent() string {
+	var b strings.Builder
+	for i, entry := range m.entries {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(m.renderEntry(entry))
+	}
+	return b.String()
+}
+
+// renderEntry renders a single ConversationEntry to a string.
+func (m *Model) renderEntry(entry ConversationEntry) string {
+	var b strings.Builder
+
+	// Role label
+	if entry.Role == "user" {
+		b.WriteString(m.styles.UserLabel.Render("╺━ You ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━") + "\n")
+	} else {
+		b.WriteString(m.styles.AssistantLabel.Render("╺━ xor ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━") + "\n")
+	}
+
+	// Content
+	if entry.Role == "assistant" && entry.IsStreaming {
+		// Plain text during streaming (fast path)
+		if entry.Text != "" {
+			b.WriteString(m.styles.AssistantContent.Render(entry.Text))
+		}
+		// Render thinking content if present
+		if entry.Thinking != "" {
+			lines := strings.Split(entry.Thinking, "\n")
+			for _, line := range lines {
+				if line != "" {
+					b.WriteString(m.styles.ThinkingStyle.Render("▸ " + line) + "\n")
+				}
+			}
+		}
+	} else if entry.Role == "assistant" && entry.HasRendered {
+		if entry.Rendered != "" {
+			b.WriteString(entry.Rendered)
+		} else if entry.Text != "" {
+			b.WriteString(m.styles.AssistantContent.Render(entry.Text))
+		}
+	} else if entry.Role == "user" {
+		if entry.Text != "" {
+			b.WriteString(m.styles.UserContent.Render(entry.Text) + "\n")
+		}
+	}
+
+	// Tool boxes for this entry
+	for _, tb := range entry.ToolBoxes {
+		b.WriteString(renderToolBox(tb, m.styles))
+	}
+
+	return b.String()
+}
+
+// ---------------------------------------------------------------------------
+// streamTick — Tea command that bridges the event channel
+// ---------------------------------------------------------------------------
+
+// waitForStream returns a tea.Cmd that reads from the streamEvents channel
+// once and returns the received value (or nil if closed).
+func waitForStream(ch <-chan StreamMsg) tea.Cmd {
+	return func() tea.Msg {
+		msg, ok := <-ch
+		if !ok {
+			return nil
+		}
+		return msg
+	}
+}
+
+// startPrompt sets up streaming for a new prompt and returns the tea.Cmd
+// that bridges events. Called synchronously inside Update (not wrapped in
+// a closure), so there is no race on Model fields.
+func (m *Model) startPrompt(prompt string) tea.Cmd {
+	streamCh := make(chan StreamMsg, 64)
+	m.streamEvents = streamCh
+	m.abortChan = make(chan struct{})
+	m.mode = ModeStreaming
+	m.spinnerActive = true
+
+	// Create the assistant entry for streaming into.
+	m.StartAssistantEntry()
+
+	// Launch the bridge goroutine with the abort channel.
+	bridge := NewAgentBridge(m.agent)
+	go bridge.RunPrompt(m.ctx, prompt, streamCh, m.abortChan)
+
+	return waitForStream(m.streamEvents)
+}
+
+// abortCurrentStream cancels an in-progress stream by closing the abort channel.
+func (m *Model) abortCurrentStream() {
+	if m.abortChan != nil {
+		close(m.abortChan)
+		m.abortChan = nil
+	}
+	m.mode = ModeInput
+	m.spinnerActive = false
+	m.StopStreaming()
+	m.updateViewport()
+}

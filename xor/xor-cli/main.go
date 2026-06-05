@@ -9,6 +9,7 @@ import (
 	"github.com/earendil-works/xor/xor-llm/opencodego"
 	xoragent "github.com/earendil-works/xor/xor-agent"
 	"github.com/earendil-works/xor/xor-agent/tools"
+	"github.com/earendil-works/xor/xor-cli/tui"
 )
 
 const version = "0.1.0"
@@ -23,11 +24,33 @@ func main() {
 		os.Exit(0)
 	}
 
-	// Require a prompt.
-	if flags.Prompt == "" {
-		fmt.Fprintln(os.Stderr, "xor: no prompt provided")
-		fmt.Fprintln(os.Stderr, "Usage: xor -p \"your prompt here\"")
+	// Determine mode: TUI (interactive) or one-shot prompt.
+	// - If --mode=tui is set, always launch TUI.
+	// - If -p or a positional prompt argument is provided, run one-shot.
+	// - Otherwise, launch TUI as the default.
+	mode := flags.Mode
+	modeSet := flags.ModeSet
+	hasPrompt := flags.Prompt != "" || flagNArg > 0
+
+	// If --mode=prompt but no prompt, flag the error.
+	if mode == "prompt" && !hasPrompt {
+		fmt.Fprintln(os.Stderr, "xor: --mode=prompt requires -p or a prompt argument")
 		os.Exit(1)
+	}
+
+	// Resolve prompt from flag or positional argument.
+	prompt := flags.Prompt
+	if prompt == "" && flagNArg > 0 {
+		prompt = flagArg(0)
+	}
+
+	// Default mode: TUI when no prompt provided, prompt when prompt provided.
+	if !modeSet {
+		if hasPrompt {
+			mode = "prompt"
+		} else {
+			mode = "tui"
+		}
 	}
 
 	// Phase 2: Load configuration.
@@ -38,33 +61,36 @@ func main() {
 	}
 
 	// Phase 3: Validate config and resolve provider.
-
-	// Determine which provider to use.
 	providerName := cfg.Provider
 	providerCfg := cfg.ProviderActiveConfig()
 
-	// Resolve API key: config providers map → env vars.
 	var apiKey string
 	if providerCfg != nil && providerCfg.APIKey != "" {
 		apiKey = providerCfg.APIKey
 	}
 
 	// Build the provider instance.
-	// Currently supported: "opencode-go". Future providers dispatch here.
 	var provider xorllm.Provider
 
 	switch providerName {
 	case "opencode-go", "opencodego":
-		// If no API key from config, fall back to env vars.
 		if apiKey == "" {
 			apiKey = opencodego.GetAPIKey()
 		}
-		if apiKey == "" {
+		if apiKey == "" && mode == "prompt" {
 			fmt.Fprintln(os.Stderr,
 				"No API key found for OpenCode Go provider.")
 			fmt.Fprintln(os.Stderr,
 				"Set it in ~/.xor/config.yaml, export OPENCODE_GO_API_KEY, or use --provider.")
 			os.Exit(1)
+		}
+		if apiKey == "" && mode == "tui" {
+			// For TUI mode, warn but don't exit — user can configure later.
+			fmt.Fprintln(os.Stderr,
+				"Warning: No API key found for OpenCode Go.")
+			fmt.Fprintln(os.Stderr,
+				"Set OPENCODE_GO_API_KEY or configure ~/.xor/config.yaml")
+			// Continue — the TUI will show error on first attempt.
 		}
 
 		opts := []opencodego.Option{
@@ -90,8 +116,6 @@ func main() {
 	}
 
 	// Phase 4: Build agent config.
-
-	// Resolve agent max tokens: flag override → config agent section → global maxTokens.
 	agentMaxTokens := cfg.Agent.MaxTokens
 	if agentMaxTokens == 0 {
 		agentMaxTokens = cfg.MaxTokens
@@ -100,20 +124,17 @@ func main() {
 		agentMaxTokens = 16384
 	}
 
-	// Resolve model: flag override → config model.
 	model := cfg.Model
 	if flags.Model != "" {
 		model = flags.Model
 	}
 
-	// Register default tools.
 	defaultTools := []tools.ToolDefinition{
 		tools.ReadTool(),
 		tools.BashTool(),
 		tools.GrepTool(),
 	}
 
-	// Create the agent.
 	agent := xoragent.NewAgent(xoragent.AgentConfig{
 		Provider:     provider,
 		Model:        model,
@@ -123,13 +144,48 @@ func main() {
 		Verbose:      cfg.Verbose,
 	})
 
-	// Phase 5: Run the agent.
-	ctx := context.Background()
-	resp, err := agent.Prompt(ctx, flags.Prompt)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "xor: error: %v\n", err)
+	// Phase 5: Dispatch to mode.
+	switch mode {
+	case "tui":
+		cwd, _ := os.Getwd()
+		err := tui.Run(tui.RunOptions{
+			Agent:     agent,
+			ModelName: model,
+			CWD:       cwd,
+		})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "xor: tui error: %v\n", err)
+			os.Exit(1)
+		}
+
+	case "prompt":
+		if prompt == "" {
+			fmt.Fprintln(os.Stderr, "xor: no prompt provided")
+			fmt.Fprintln(os.Stderr, "Usage: xor -p \"your prompt here\"")
+			os.Exit(1)
+		}
+		ctx := context.Background()
+		resp, err := agent.Prompt(ctx, prompt)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "xor: error: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println(resp.Text())
+
+	default:
+		fmt.Fprintf(os.Stderr, "xor: unknown mode %q (use 'tui' or 'prompt')\n", mode)
 		os.Exit(1)
 	}
+}
 
-	fmt.Println(resp.Text())
+// flagNArg and flagArg provide access to flag.Args() after flag.Parse().
+// They are package-level variables set by ParseFlags.
+var flagNArg int
+var flagArgs []string
+
+func flagArg(i int) string {
+	if i >= 0 && i < len(flagArgs) {
+		return flagArgs[i]
+	}
+	return ""
 }

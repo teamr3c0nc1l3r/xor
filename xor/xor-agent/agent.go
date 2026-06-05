@@ -76,6 +76,15 @@ func (a *Agent) Reset() {
 	a.state = StateIdle
 }
 
+// AppendMessages appends one or more messages to the agent's conversation
+// history. Used by the TUI bridge to synchronize streaming results back
+// into the agent state after a PromptStream call completes.
+func (a *Agent) AppendMessages(msgs ...xorllm.Message) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.messages = append(a.messages, msgs...)
+}
+
 // ---------------------------------------------------------------------------
 // Prompt (main entry point)
 // ---------------------------------------------------------------------------
