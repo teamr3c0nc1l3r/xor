@@ -280,7 +280,13 @@ func (a *Agent) executeOneTool(ctx context.Context, tc xorllm.ToolCall) *xorllm.
 	// Parse arguments.
 	var args map[string]any
 	if len(tc.Arguments) > 0 {
-		if err := json.Unmarshal(tc.Arguments, &args); err != nil {
+		raw := tc.Arguments
+		// Handle double-encoded arguments: if raw is a JSON string, unwrap it.
+		var s string
+		if json.Unmarshal(raw, &s) == nil {
+			raw = json.RawMessage(s)
+		}
+		if err := json.Unmarshal(raw, &args); err != nil {
 			msg := xorllm.NewToolResultMessage(tc.ID,
 				mustJSON(fmt.Sprintf("Error parsing arguments: %v", err)), true)
 			return &msg
