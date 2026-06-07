@@ -38,6 +38,9 @@ type CLIFlags struct {
 	// SystemPrompt overrides the agent system prompt.
 	SystemPrompt string
 
+	// Theme overrides the TUI theme name.
+	Theme string
+
 	// ConfigPath points to an explicit config file.
 	ConfigPath string
 
@@ -46,6 +49,27 @@ type CLIFlags struct {
 
 	// Verbose enables detailed agent logging.
 	Verbose bool
+
+	// Resume enables interactive session picker (list recent, choose one).
+	Resume bool
+
+	// Continue resumes the most recent session automatically.
+	Continue bool
+
+	// SessionID opens a specific session by ID.
+	SessionID string
+
+	// ForkID forks a new session from an existing one by ID.
+	ForkID string
+
+	// NoSession disables session persistence (ephemeral mode).
+	NoSession bool
+
+	// ListSessions lists all recent sessions and exits.
+	ListSessions bool
+
+	// ListModels lists all available models from the active provider and exits.
+	ListModels bool
 }
 
 // ParseFlags parses command-line flags and returns a CLIFlags struct.
@@ -61,12 +85,25 @@ func ParseFlags() CLIFlags {
 	flag.StringVar(&flags.Model, "model", "", "Model ID to use (overrides config)")
 	flag.StringVar(&flags.Provider, "provider", "", "Provider name to use (overrides config)")
 	flag.StringVar(&flags.Mode, "mode", "auto",
-		"Operation mode: 'auto' (default), 'tui', or 'prompt'")
+		"Operation mode: 'auto' (default), 'tui', 'prompt', 'json', or 'rpc'")
+	flag.StringVar(&flags.Theme, "theme", "",
+		"TUI theme name (loaded from ~/.xor/themes/<name>.json)")
 	flag.BoolVar(&flags.Version, "v", false, "Show version and exit")
 	flag.BoolVar(&flags.Verbose, "verbose", false, "Enable verbose agent logging")
 	flag.StringVar(&flags.ConfigPath, "config", "", "Path to config file (overrides .xor/config.yaml)")
 	flag.StringVar(&flags.SessionDir, "session-dir", "", "Session storage directory (overrides config)")
 	flag.StringVar(&flags.SystemPrompt, "system-prompt", "", "Custom system prompt (overrides config)")
+
+	// Session flags.
+	flag.BoolVar(&flags.Resume, "resume", false, "Interactive session picker")
+	flag.BoolVar(&flags.Resume, "r", false, "Interactive session picker (shorthand)")
+	flag.BoolVar(&flags.Continue, "continue", false, "Continue the most recent session")
+	flag.BoolVar(&flags.Continue, "c", false, "Continue the most recent session (shorthand)")
+	flag.StringVar(&flags.SessionID, "session", "", "Open a specific session by ID")
+	flag.StringVar(&flags.ForkID, "fork", "", "Fork a new session from an existing one")
+	flag.BoolVar(&flags.NoSession, "no-session", false, "Ephemeral mode (no persistence)")
+	flag.BoolVar(&flags.ListSessions, "list-sessions", false, "List all recent sessions and exit")
+	flag.BoolVar(&flags.ListModels, "list-models", false, "List all available models and exit")
 
 	// Flags with explicit-set detection.
 	flag.IntVar(&flags.MaxTokens, "max-tokens", 0,

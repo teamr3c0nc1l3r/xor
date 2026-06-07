@@ -59,6 +59,20 @@ func (a *Agent) State() AgentState {
 	return a.state
 }
 
+// Model returns the current model identifier.
+func (a *Agent) Model() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.model
+}
+
+// SetModel changes the active model. Safe for concurrent use.
+func (a *Agent) SetModel(model string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.model = model
+}
+
 // Messages returns a copy of the conversation history.
 func (a *Agent) Messages() []xorllm.Message {
 	a.mu.Lock()
@@ -74,6 +88,15 @@ func (a *Agent) Reset() {
 	defer a.mu.Unlock()
 	a.messages = nil
 	a.state = StateIdle
+}
+
+// SetOnEvent sets the event callback on an already-constructed agent.
+// This is used by CLI modes (json, rpc) that need to attach an event
+// handler without recreating the agent. It is safe to call before Prompt.
+func (a *Agent) SetOnEvent(fn func(ctx context.Context, event AgentEvent) error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.cfg.OnEvent = fn
 }
 
 // AppendMessages appends one or more messages to the agent's conversation
@@ -132,11 +155,41 @@ func (a *Agent) Prompt(ctx context.Context, msg string) (*xorllm.Response, error
 			a.mu.Lock()
 			a.state = StateError
 			a.mu.Unlock()
+			a.emitEvent(ctx, AgentEvent{
+				Type:    AgentError,
+				Content: err.Error(),
+			})
 			return nil, fmt.Errorf("agent: provider call %d: %w", i+1, err)
 		}
 
 		if a.cfg.Verbose {
 			fmt.Printf("[xor] stop reason: %s\n", resp.StopReason)
+		}
+
+		// Emit events for each content block in the response.
+		for _, block := range resp.Content {
+			switch block.Type {
+			case xorllm.ContentText:
+				if err := a.emitEvent(ctx, AgentEvent{Type: AgentText, Content: block.Text}); err != nil {
+					return nil, err
+				}
+			case xorllm.ContentToolUse:
+				inputStr := string(block.Input)
+				if err := a.emitEvent(ctx, AgentEvent{
+					Type: AgentToolUse,
+					Data: map[string]any{
+						"name":  block.ToolName,
+						"input": inputStr,
+						"id":    block.ToolUseID,
+					},
+				}); err != nil {
+					return nil, err
+				}
+			case xorllm.ContentThinking:
+				if err := a.emitEvent(ctx, AgentEvent{Type: AgentThinking, Content: block.Thinking}); err != nil {
+					return nil, err
+				}
+			}
 		}
 
 		// Append the assistant response to messages.
@@ -155,6 +208,23 @@ func (a *Agent) Prompt(ctx context.Context, msg string) (*xorllm.Response, error
 			a.mu.Lock()
 			a.state = StateIdle
 			a.mu.Unlock()
+
+			// Emit usage and done events.
+			a.emitEvent(ctx, AgentEvent{
+				Type: AgentUsage,
+				Data: map[string]any{
+					"input_tokens":    resp.Usage.InputTokens,
+					"output_tokens":   resp.Usage.OutputTokens,
+					"thinking_tokens": resp.Usage.ThinkingTokens,
+				},
+			})
+			a.emitEvent(ctx, AgentEvent{
+				Type: AgentDone,
+				Data: map[string]any{
+					"stop_reason": resp.StopReason,
+				},
+			})
+
 			return resp, nil
 		}
 
@@ -173,6 +243,23 @@ func (a *Agent) Prompt(ctx context.Context, msg string) (*xorllm.Response, error
 				a.mu.Lock()
 				a.messages = append(a.messages, *resultMsg)
 				a.mu.Unlock()
+
+				// Extract the result text for the event.
+				resultText := ""
+				for _, cb := range resultMsg.Content {
+					resultText = cb.ToolResultText()
+					if resultText != "" {
+						break
+					}
+				}
+				a.emitEvent(ctx, AgentEvent{
+					Type:    AgentToolResult,
+					Content: resultText,
+					Data: map[string]any{
+						"id":       tc.ID,
+						"is_error": false,
+					},
+				})
 			}
 		}
 
@@ -223,6 +310,19 @@ func (a *Agent) PromptStream(ctx context.Context, msg string) (<-chan xorllm.Str
 	}
 
 	return ch, nil
+}
+
+// ---------------------------------------------------------------------------
+// Event emission
+// ---------------------------------------------------------------------------
+
+// emitEvent calls the OnEvent callback if configured.
+// Returns the error from the callback, or nil if no callback is set.
+func (a *Agent) emitEvent(ctx context.Context, event AgentEvent) error {
+	if a.cfg.OnEvent == nil {
+		return nil
+	}
+	return a.cfg.OnEvent(ctx, event)
 }
 
 // ---------------------------------------------------------------------------
@@ -301,8 +401,16 @@ func (a *Agent) executeOneTool(ctx context.Context, tc xorllm.ToolCall) *xorllm.
 		fmt.Printf("[xor] calling %s with %s\n", tc.Name, string(argsJSON))
 	}
 
+	// Wrap the context with the tool's update callback if set,
+	// so tools that support streaming (e.g., bash) can emit
+	// progress updates through it.
+	toolCtx := ctx
+	if td.OnUpdate != nil {
+		toolCtx = tools.WithUpdateCallback(ctx, td.OnUpdate)
+	}
+
 	// Execute the tool.
-	result, err := td.Execute(ctx, args)
+	result, err := td.Execute(toolCtx, args)
 	if err != nil {
 		msg := xorllm.NewToolResultMessage(tc.ID,
 			mustJSON(fmt.Sprintf("Tool execution error: %v", err)), true)

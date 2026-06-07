@@ -17,7 +17,10 @@
 package tui
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -47,6 +50,8 @@ const (
 	ModeStreaming
 	// ModeToolExec — tools are being executed (Phase 2).
 	ModeToolExec
+	// ModeShellExec — a shell command (!) is being executed.
+	ModeShellExec
 	// ModeError — an unrecoverable error occurred.
 	ModeError
 )
@@ -75,6 +80,20 @@ type StreamMsg struct {
 	ToolInput  string
 	Error      error
 	Usage      *xorllm.Usage
+}
+
+// ---------------------------------------------------------------------------
+// ShellCommandMsg — result of a shell command executed via ! / !!
+// ---------------------------------------------------------------------------
+
+// ShellCommandMsg is sent when a shell command (!command or !!command)
+// has finished executing. The SendToLLM flag indicates whether the output
+// should be injected into the agent's message history as context.
+type ShellCommandMsg struct {
+	Output    string
+	Error     error
+	Command   string
+	SendToLLM bool
 }
 
 // ---------------------------------------------------------------------------
@@ -127,6 +146,7 @@ type ConversationEntry struct {
 	Text        string // plain text (accumulated during streaming)
 	Rendered    string // glamour-rendered markdown (set on completion)
 	Thinking    string
+	ThinkingCollapsed bool // collapse state for the thinking block
 	ToolBoxes   []ToolBox
 	IsStreaming bool
 	HasRendered bool
@@ -353,6 +373,8 @@ type Model struct {
 
 	// Configuration
 	modelName string
+	models    []xorllm.Model // available models for Ctrl+P cycling; empty = no cycling
+	modelIdx  int            // index into models for the current model
 	cwd       string
 
 	// Thinking config
@@ -360,6 +382,17 @@ type Model struct {
 
 	// Animation
 	spinnerActive bool
+
+	// Shell command state
+	shellRunning   bool
+	shellCmd       string
+	shellOutput    string
+	shellSendToLLM bool
+
+	// Theme system
+	theme        Theme
+	themePath    string
+	themeModTime time.Time
 
 	// Styles
 	styles Styles
@@ -370,7 +403,10 @@ type Model struct {
 }
 
 // NewModel creates a fully initialized Model ready for tea.NewProgram.
-func NewModel(agent *xoragent.Agent, modelName, cwd string) Model {
+//
+// models is the list of available models for Ctrl+P cycling. Pass nil or
+// an empty slice to disable model cycling.
+func NewModel(agent *xoragent.Agent, modelName, cwd string, models []xorllm.Model) Model {
 	ctx := context.Background()
 
 	s := spinner.New()
@@ -379,6 +415,17 @@ func NewModel(agent *xoragent.Agent, modelName, cwd string) Model {
 
 	vp := viewport.New(80, 24)
 	vp.Style = lipgloss.NewStyle().Padding(0, 1)
+
+	// Find the index of the initial model in the provided list.
+	startIdx := 0
+	if len(models) > 0 {
+		for i, m := range models {
+			if m.ID == modelName {
+				startIdx = i
+				break
+			}
+		}
+	}
 
 	m := Model{
 		agent:           agent,
@@ -398,9 +445,18 @@ func NewModel(agent *xoragent.Agent, modelName, cwd string) Model {
 		width:           80,
 		height:          24,
 		modelName:       modelName,
+		models:          models,
+		modelIdx:        startIdx,
 		cwd:             cwd,
 		thinking:        xorllm.ThinkingNone,
 		spinnerActive:   false,
+		shellRunning:    false,
+		shellCmd:        "",
+		shellOutput:     "",
+		shellSendToLLM:  false,
+		theme:           DarkTheme(),
+		themePath:       "",
+		themeModTime:    time.Time{},
 		styles:          NewStyles(),
 	}
 
@@ -517,20 +573,27 @@ func (m *Model) renderEntry(entry ConversationEntry) string {
 		if entry.Text != "" {
 			b.WriteString(m.styles.AssistantContent.Render(entry.Text))
 		}
-		// Render thinking content if present
+		// Render thinking content (collapsible) if present
 		if entry.Thinking != "" {
-			lines := strings.Split(entry.Thinking, "\n")
-			for _, line := range lines {
-				if line != "" {
-					b.WriteString(m.styles.ThinkingStyle.Render("▸ " + line) + "\n")
-				}
-			}
+			b.WriteString(RenderThinking(
+				entry.Thinking,
+				entry.ThinkingCollapsed,
+				m.styles,
+			))
 		}
 	} else if entry.Role == "assistant" && entry.HasRendered {
 		if entry.Rendered != "" {
 			b.WriteString(entry.Rendered)
 		} else if entry.Text != "" {
 			b.WriteString(m.styles.AssistantContent.Render(entry.Text))
+		}
+		// Render thinking content (collapsible) for completed entries.
+		if entry.Thinking != "" {
+			b.WriteString(RenderThinking(
+				entry.Thinking,
+				entry.ThinkingCollapsed,
+				m.styles,
+			))
 		}
 	} else if entry.Role == "user" {
 		if entry.Text != "" {
@@ -582,6 +645,20 @@ func (m *Model) startPrompt(prompt string) tea.Cmd {
 	return waitForStream(m.streamEvents)
 }
 
+// cycleModel switches to the next available model in the models list.
+// Updates the agent, the in-memory model name, and the footer display.
+// If no models are configured, this is a no-op.
+func (m *Model) cycleModel() {
+	if len(m.models) == 0 {
+		return
+	}
+	m.modelIdx = (m.modelIdx + 1) % len(m.models)
+	newModel := m.models[m.modelIdx].ID
+	m.modelName = newModel
+	m.agent.SetModel(newModel)
+	m.footer.ModelName = newModel
+}
+
 // abortCurrentStream cancels an in-progress stream by closing the abort channel.
 func (m *Model) abortCurrentStream() {
 	if m.abortChan != nil {
@@ -591,5 +668,122 @@ func (m *Model) abortCurrentStream() {
 	m.mode = ModeInput
 	m.spinnerActive = false
 	m.StopStreaming()
+	m.updateViewport()
+}
+
+// ---------------------------------------------------------------------------
+// Shell command (! / !!)
+// -------------------------------------------------------------------------
+
+// handleShellCommand executes a shell command asynchronously and returns a
+// tea.Cmd that will deliver a ShellCommandMsg when complete.
+//
+// When sendToLLM is true (!prefix), the command output is injected into the
+// agent's message history as context for the next LLM prompt.
+// When false (!!prefix), the output is displayed to the user only.
+func (m *Model) handleShellCommand(cmd string, sendToLLM bool) (tea.Model, tea.Cmd) {
+	cmd = strings.TrimSpace(cmd)
+	if cmd == "" {
+		return m, nil
+	}
+
+	m.shellRunning = true
+	m.shellCmd = cmd
+	m.shellSendToLLM = sendToLLM
+	m.mode = ModeShellExec
+	m.spinnerActive = true
+
+	// Add a user entry showing the command.
+	m.AddUserEntry(fmt.Sprintf("$ %s", cmd))
+	m.updateViewport()
+
+	// Work directory for the command.
+	workDir := m.cwd
+	if workDir == "" {
+		workDir = "."
+	}
+
+	return m, func() tea.Msg {
+		var stdout, stderr bytes.Buffer
+
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		execCmd := exec.CommandContext(ctx, "bash", "-c", cmd)
+		execCmd.Dir = workDir
+		execCmd.Stdout = &stdout
+		execCmd.Stderr = &stderr
+
+		err := execCmd.Run()
+
+		output := stdout.String()
+		if stderr.Len() > 0 {
+			if output != "" {
+				output += "\n"
+			}
+			output += stderr.String()
+		}
+
+		if ctx.Err() == context.DeadlineExceeded {
+			output += "\n[command timed out after 30s]"
+		}
+
+		return ShellCommandMsg{
+			Output:    output,
+			Error:     err,
+			Command:   cmd,
+			SendToLLM: sendToLLM,
+		}
+	}
+}
+
+// handleShellCommandCompleted processes the result of a shell command.
+func (m *Model) handleShellCommandCompleted(msg ShellCommandMsg) {
+	m.shellRunning = false
+	m.mode = ModeInput
+	m.spinnerActive = false
+
+	// Build a tool box for the command output.
+	tb := ToolBox{
+		ID:        fmt.Sprintf("shell-%d", time.Now().UnixNano()),
+		ToolName:  fmt.Sprintf("$ %s", msg.Command),
+		Output:    msg.Output,
+		Status:    ToolSuccess,
+		Collapsed: false,
+	}
+	if msg.Error != nil {
+		tb.Status = ToolError
+		if msg.Output != "" {
+			tb.Output = fmt.Sprintf("exit: %v\n%s", msg.Error, msg.Output)
+		} else {
+			tb.Output = fmt.Sprintf("exit: %v", msg.Error)
+		}
+	}
+
+	// Attach to the most recent entry (the user entry we just created).
+	if len(m.entries) > 0 {
+		m.entries[len(m.entries)-1].ToolBoxes = append(
+			m.entries[len(m.entries)-1].ToolBoxes, tb,
+		)
+	}
+
+	// If sendToLLM, inject the command output into the agent's message
+	// history as a user message so it becomes context for the next prompt.
+	if msg.SendToLLM && msg.Output != "" {
+		contextMsg := xorllm.Message{
+			Role: xorllm.RoleUser,
+			Content: []xorllm.ContentBlock{
+				{
+					Type: xorllm.ContentText,
+					Text: fmt.Sprintf(
+						"Output of `%s`:\n```\n%s\n```",
+						msg.Command, msg.Output,
+					),
+				},
+			},
+		}
+		m.agent.AppendMessages(contextMsg)
+	}
+
 	m.updateViewport()
 }

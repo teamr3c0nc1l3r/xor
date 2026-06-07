@@ -3,12 +3,16 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
+	"strings"
 
 	xorllm "github.com/earendil-works/xor/xor-llm"
 	"github.com/earendil-works/xor/xor-llm/opencodego"
 	xoragent "github.com/earendil-works/xor/xor-agent"
+	"github.com/earendil-works/xor/xor-agent/session"
 	"github.com/earendil-works/xor/xor-agent/tools"
+	"github.com/earendil-works/xor/xor-cli/modes"
 	"github.com/earendil-works/xor/xor-cli/tui"
 )
 
@@ -24,33 +28,78 @@ func main() {
 		os.Exit(0)
 	}
 
-	// Determine mode: TUI (interactive) or one-shot prompt.
-	// - If --mode=tui is set, always launch TUI.
-	// - If -p or a positional prompt argument is provided, run one-shot.
-	// - Otherwise, launch TUI as the default.
+	// Determine mode.
+	// Modes: auto (default, picks tui or prompt), tui, prompt, json, rpc.
 	mode := flags.Mode
 	modeSet := flags.ModeSet
 	hasPrompt := flags.Prompt != "" || flagNArg > 0
 
+	// Non-standard modes (json, rpc) are always explicit — no auto-detection.
+	explicitNonPromptMode := modeSet && mode != "auto" && mode != "prompt"
+
 	// If --mode=prompt but no prompt, flag the error.
-	if mode == "prompt" && !hasPrompt {
+	if mode == "prompt" && !hasPrompt && !explicitNonPromptMode {
 		fmt.Fprintln(os.Stderr, "xor: --mode=prompt requires -p or a prompt argument")
 		os.Exit(1)
 	}
 
-	// Resolve prompt from flag or positional argument.
+	// Phase 1b: Collect @file context from arguments like @filename.
+	// These must be collected BEFORE building the prompt so they are not
+	// treated as positional prompt words.
+	fileContext := collectFileContext()
+
+	// Phase 1c: Pipe input detection.
+	// Read stdin when it is not a terminal (e.g., cat file | xor -p "...").
+	// This is only used for prompt and json modes; tui and rpc handle stdin
+	// differently (tui needs a terminal, rpc uses stdin for its protocol).
+	var pipedInput string
+	if mode == "prompt" || mode == "json" {
+		stat, _ := os.Stdin.Stat()
+		if (stat.Mode() & os.ModeCharDevice) == 0 {
+			data, err := io.ReadAll(os.Stdin)
+			if err == nil && len(data) > 0 {
+				pipedInput = string(data)
+			}
+		}
+	}
+
+	// Phase 1d: Resolve prompt from -p flag or positional args.
+	// Positional args that are @file references are excluded from the prompt.
 	prompt := flags.Prompt
 	if prompt == "" && flagNArg > 0 {
-		prompt = flagArg(0)
+		var posParts []string
+		for i := 0; i < flagNArg; i++ {
+			if a := flagArg(i); !isAtFileArg(a) {
+				posParts = append(posParts, a)
+			}
+		}
+		prompt = strings.Join(posParts, " ")
 	}
 
 	// Default mode: TUI when no prompt provided, prompt when prompt provided.
-	if !modeSet {
+	if !modeSet || mode == "auto" {
 		if hasPrompt {
 			mode = "prompt"
 		} else {
 			mode = "tui"
 		}
+	}
+
+	// Phase 1e: Assemble final prompt.
+	// Order: @file context → piped input → explicit prompt.
+	// Each section is separated by a blank line.
+	{
+		var parts []string
+		if fileContext != "" {
+			parts = append(parts, fileContext)
+		}
+		if pipedInput != "" {
+			parts = append(parts, pipedInput)
+		}
+		if prompt != "" {
+			parts = append(parts, prompt)
+		}
+		prompt = strings.Join(parts, "\n\n")
 	}
 
 	// Phase 2: Load configuration.
@@ -77,7 +126,7 @@ func main() {
 		if apiKey == "" {
 			apiKey = opencodego.GetAPIKey()
 		}
-		if apiKey == "" && mode == "prompt" {
+		if apiKey == "" && (mode == "prompt" || mode == "json" || mode == "rpc") {
 			fmt.Fprintln(os.Stderr,
 				"No API key found for OpenCode Go provider.")
 			fmt.Fprintln(os.Stderr,
@@ -115,6 +164,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Handle --list-models flag: query provider and exit.
+	if flags.ListModels {
+		HandleListModels(provider, flags.Provider)
+		os.Exit(0)
+	}
+
 	// Phase 4: Build agent config.
 	agentMaxTokens := cfg.Agent.MaxTokens
 	if agentMaxTokens == 0 {
@@ -144,7 +199,34 @@ func main() {
 		Verbose:      cfg.Verbose,
 	})
 
-	// Phase 5: Dispatch to mode.
+	// Phase 5: Session handling.
+	validateSessionFlags(flags)
+
+	var activeSession *session.Session
+	var store *session.JSONLStore
+	if !flags.NoSession {
+		store = session.NewJSONLStore(cfg.Session.Dir)
+		// For RPC mode, we create the store but don't open a session here
+		// — RPC manages sessions internally through its protocol.
+		if mode != "rpc" {
+			activeSession = handleSessionCommands(store, flags)
+			if activeSession != nil {
+				for _, m := range activeSession.Messages() {
+					agent.AppendMessages(m)
+				}
+			}
+		}
+	}
+
+	// Phase 6: Fetch available models for TUI mode (model cycling).
+	var availableModels []xorllm.Model
+	if mode == "tui" {
+		if models, err := provider.Models(context.Background()); err == nil {
+			availableModels = models
+		}
+	}
+
+	// Phase 7: Dispatch to mode.
 	switch mode {
 	case "tui":
 		cwd, _ := os.Getwd()
@@ -152,6 +234,8 @@ func main() {
 			Agent:     agent,
 			ModelName: model,
 			CWD:       cwd,
+			ThemeName: flags.Theme,
+			Models:    availableModels,
 		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "xor: tui error: %v\n", err)
@@ -172,8 +256,29 @@ func main() {
 		}
 		fmt.Println(resp.Text())
 
+	case "json":
+		if prompt == "" {
+			fmt.Fprintln(os.Stderr, "xor: --mode=json requires a prompt via -p, pipe, or @file")
+			os.Exit(1)
+		}
+		if err := modes.RunJSON(agent, prompt, activeSession); err != nil {
+			fmt.Fprintf(os.Stderr, "xor: json mode error: %v\n", err)
+			os.Exit(1)
+		}
+
+	case "rpc":
+		if store == nil {
+			fmt.Fprintln(os.Stderr, "xor: --mode=rpc requires session storage (remove --no-session)")
+			os.Exit(1)
+		}
+		if err := modes.RunRPC(agent, store); err != nil {
+			fmt.Fprintf(os.Stderr, "xor: rpc mode error: %v\n", err)
+			os.Exit(1)
+		}
+
 	default:
-		fmt.Fprintf(os.Stderr, "xor: unknown mode %q (use 'tui' or 'prompt')\n", mode)
+		fmt.Fprintf(os.Stderr, "xor: unknown mode %q\n", mode)
+		fmt.Fprintf(os.Stderr, "  Available modes: tui, prompt, json, rpc\n")
 		os.Exit(1)
 	}
 }

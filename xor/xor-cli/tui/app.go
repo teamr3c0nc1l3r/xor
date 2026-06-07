@@ -3,8 +3,10 @@ package tui
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	xoragent "github.com/earendil-works/xor/xor-agent"
+	xorllm "github.com/earendil-works/xor/xor-llm"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -22,6 +24,14 @@ type RunOptions struct {
 
 	// CWD is the current working directory (shown in footer).
 	CWD string
+
+	// ThemeName selects an installed theme (loaded from ~/.xor/themes/<name>.json).
+	// Empty string uses the built-in dark theme.
+	ThemeName string
+
+	// Models is the list of available models for Ctrl+P cycling in the TUI.
+	// If nil or empty, model cycling is disabled.
+	Models []xorllm.Model
 }
 
 // ---------------------------------------------------------------------------
@@ -43,7 +53,27 @@ func Run(opts RunOptions) error {
 		opts.ModelName = "xor"
 	}
 
-	m := NewModel(opts.Agent, opts.ModelName, opts.CWD)
+	m := NewModel(opts.Agent, opts.ModelName, opts.CWD, opts.Models)
+
+	// Load theme if specified.
+	if opts.ThemeName != "" {
+		themePath := ThemePath(opts.ThemeName)
+		if theme, err := LoadTheme(themePath); err == nil {
+			m.theme = theme
+			m.themePath = themePath
+			m.themeModTime = theme.fileModTime
+			theme.Apply(&m.styles)
+		}
+	} else {
+		// Check for default theme file.
+		defaultPath := filepath.Join(ThemeDir(), "default.json")
+		if theme, err := LoadTheme(defaultPath); err == nil {
+			m.theme = theme
+			m.themePath = defaultPath
+			m.themeModTime = theme.fileModTime
+			theme.Apply(&m.styles)
+		}
+	}
 
 	p := tea.NewProgram(m, tea.WithAltScreen())
 

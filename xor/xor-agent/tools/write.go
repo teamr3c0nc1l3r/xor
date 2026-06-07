@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 )
 
+// WriteTool returns a ToolDefinition for writing content to a file.
+// File writes are serialized per-path via DefaultMutationQueue to prevent
+// concurrent modifications to the same file.
 func WriteTool() ToolDefinition {
 	return ToolDefinition{
 		Name:        "write",
@@ -29,13 +32,22 @@ func WriteTool() ToolDefinition {
 			if err != nil {
 				return &ToolResult{Content: fmt.Sprintf("error: %v", err), IsError: true}, nil
 			}
-			if err := os.MkdirAll(filepath.Dir(abs), 0755); err != nil {
-				return &ToolResult{Content: fmt.Sprintf("error creating directories: %v", err), IsError: true}, nil
+
+			var result string
+			err = DefaultMutationQueue.WithFileLock(abs, func() error {
+				if err := os.MkdirAll(filepath.Dir(abs), 0755); err != nil {
+					return fmt.Errorf("error creating directories: %w", err)
+				}
+				if err := os.WriteFile(abs, []byte(content), 0644); err != nil {
+					return fmt.Errorf("error writing file: %w", err)
+				}
+				result = fmt.Sprintf("wrote %d bytes to %s", len(content), abs)
+				return nil
+			})
+			if err != nil {
+				return &ToolResult{Content: fmt.Sprintf("error: %v", err), IsError: true}, nil
 			}
-			if err := os.WriteFile(abs, []byte(content), 0644); err != nil {
-				return &ToolResult{Content: fmt.Sprintf("error writing file: %v", err), IsError: true}, nil
-			}
-			return &ToolResult{Content: fmt.Sprintf("wrote %d bytes to %s", len(content), abs)}, nil
+			return &ToolResult{Content: result}, nil
 		},
 	}
 }

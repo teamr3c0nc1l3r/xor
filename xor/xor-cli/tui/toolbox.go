@@ -61,7 +61,12 @@ func renderToolBox(tb ToolBox, s Styles) string {
 			if tb.Arguments != "" {
 				innerText += "\n"
 			}
-			innerText += s.ToolBody.Render(tb.Output)
+			// Apply diff highlighting for output that looks like a diff.
+			if HasDiffSections(tb.Output) {
+				innerText += highlightDiff(tb.Output, s)
+			} else {
+				innerText += s.ToolBody.Render(tb.Output)
+			}
 		}
 	} else {
 		// Collapsed: show a one-line summary.

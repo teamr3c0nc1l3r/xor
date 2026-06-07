@@ -75,13 +75,16 @@ func (m Model) renderWelcome() string {
 	}
 
 	content := fmt.Sprintf(
-		"%s\n\n%s\n\n%s\n%s\n%s\n%s",
+		"%s\n\n%s\n\n%s\n%s\n%s\n%s\n%s\n%s\n%s",
 		m.styles.AssistantLabel.Render("xor coding agent"),
 		m.styles.MutedStyle.Render(version),
 		m.styles.MutedStyle.Render("Type a message and press Enter to start."),
 		m.styles.MutedStyle.Render("Ctrl+C twice to quit. Esc to cancel."),
 		m.styles.MutedStyle.Render("Shift+Enter for multiline."),
 		m.styles.MutedStyle.Render("↑↓ for history, PgUp/PgDn to scroll."),
+		m.styles.MutedStyle.Render("!command runs cmd, feeds to LLM; !! just shows output."),
+		m.styles.MutedStyle.Render("Ctrl+T toggles thinking; Ctrl+O toggles tool boxes."),
+		m.styles.MutedStyle.Render("Ctrl+P cycles through available models."),
 	)
 
 	b.WriteString(welcomeStyle.Render(content))

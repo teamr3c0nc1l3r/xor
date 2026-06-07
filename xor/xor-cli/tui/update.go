@@ -27,6 +27,7 @@ type keyMap struct {
 	PageDown      key.Binding
 	ToggleThinking key.Binding
 	ToggleTools   key.Binding
+	CycleModel    key.Binding
 }
 
 // defaultKeyMap returns the default set of key bindings.
@@ -72,6 +73,10 @@ func defaultKeyMap() keyMap {
 			key.WithKeys("ctrl+o"),
 			key.WithHelp("ctrl+o", "toggle tool boxes"),
 		),
+		CycleModel: key.NewBinding(
+			key.WithKeys("ctrl+p"),
+			key.WithHelp("ctrl+p", "cycle model"),
+		),
 	}
 }
 
@@ -87,6 +92,7 @@ func (k keyMap) FullHelp() [][]key.Binding {
 		{k.AbortStream, k.HistoryUp, k.HistoryDown},
 		{k.PageUp, k.PageDown},
 		{k.ToggleThinking, k.ToggleTools},
+		{k.CycleModel},
 	}
 }
 
@@ -96,10 +102,15 @@ func (k keyMap) FullHelp() [][]key.Binding {
 
 // Init implements tea.Model.Init.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(
-		textarea.Blink,
-		m.spinner.Tick,
-	)
+	var cmds []tea.Cmd
+	cmds = append(cmds, textarea.Blink, m.spinner.Tick)
+
+	// Start theme file polling if a theme path is set.
+	if m.themePath != "" {
+		cmds = append(cmds, themePollCmd())
+	}
+
+	return tea.Batch(cmds...)
 }
 
 // ---------------------------------------------------------------------------
@@ -130,6 +141,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case StreamMsg:
 		return m.handleStreamMsg(msg)
+
+	case ShellCommandMsg:
+		m.handleShellCommandCompleted(msg)
+		return m, nil
+
+	case ThemePollMsg:
+		return m.handleThemePoll()
 
 	default:
 		return m, nil
@@ -179,10 +197,16 @@ func (m *Model) handleResize() {
 // ---------------------------------------------------------------------------
 
 func (m *Model) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	// When streaming, only allow abort and quit.
-	if m.mode == ModeStreaming || m.mode == ModeToolExec {
+	// When streaming or executing a shell command, only allow abort and quit.
+	if m.mode == ModeStreaming || m.mode == ModeToolExec || m.mode == ModeShellExec {
 		switch {
 		case key.Matches(msg, defaultKeyMap().AbortStream):
+			if m.mode == ModeShellExec {
+				m.shellRunning = false
+				m.mode = ModeInput
+				m.spinnerActive = false
+				return m, nil
+			}
 			m.abortCurrentStream()
 			return m, nil
 		case key.Matches(msg, defaultKeyMap().Quit):
@@ -192,7 +216,7 @@ func (m *Model) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	// Global keys (non-streaming).
+	// Global keys (non-streaming / non-shell).
 	switch {
 	case key.Matches(msg, defaultKeyMap().Quit):
 		return m.handleQuit()
@@ -203,11 +227,15 @@ func (m *Model) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.viewport.HalfViewDown()
 		return m, nil
 	case key.Matches(msg, defaultKeyMap().ToggleThinking):
-		// Phase 2: toggle thinking visibility.
+		m.toggleThinkingCollapse()
+		m.updateViewport()
 		return m, nil
 	case key.Matches(msg, defaultKeyMap().ToggleTools):
-		// Phase 2: toggle tool box collapse state.
 		m.toggleAllToolBoxes()
+		m.updateViewport()
+		return m, nil
+	case key.Matches(msg, defaultKeyMap().CycleModel):
+		m.cycleModel()
 		m.updateViewport()
 		return m, nil
 	}
@@ -283,6 +311,19 @@ func (m *Model) handleSubmit() (tea.Model, tea.Cmd) {
 	m.showQuitMsg = false
 	_ = m.editor.inner.Focus()
 
+	// ── Shell commands (! and !!) ─────────────────────────────────────
+	// !!command — execute, show output, do NOT send to LLM.
+	if strings.HasPrefix(input, "!!") {
+		rest := strings.TrimSpace(input[2:])
+		return m.handleShellCommand(rest, false)
+	}
+	// !command — execute, show output, and feed as context to LLM.
+	if strings.HasPrefix(input, "!") {
+		rest := strings.TrimSpace(input[1:])
+		return m.handleShellCommand(rest, true)
+	}
+
+	// ── Normal prompt submission ──────────────────────────────────────
 	// Add user entry to conversation.
 	m.AddUserEntry(input)
 
@@ -448,6 +489,16 @@ func (m *Model) toggleAllToolBoxes() {
 	for i := range m.entries {
 		for j := range m.entries[i].ToolBoxes {
 			m.entries[i].ToolBoxes[j].Collapsed = !m.entries[i].ToolBoxes[j].Collapsed
+		}
+	}
+}
+
+// toggleThinkingCollapse toggles the thinking collapse state for all assistant
+// entries that have thinking content.
+func (m *Model) toggleThinkingCollapse() {
+	for i := range m.entries {
+		if m.entries[i].Role == "assistant" && m.entries[i].Thinking != "" {
+			m.entries[i].ThinkingCollapsed = !m.entries[i].ThinkingCollapsed
 		}
 	}
 }

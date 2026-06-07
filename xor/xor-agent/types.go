@@ -8,6 +8,8 @@
 package xoragent
 
 import (
+	"context"
+
 	xorllm "github.com/earendil-works/xor/xor-llm"
 	"github.com/earendil-works/xor/xor-agent/tools"
 )
@@ -33,6 +35,12 @@ type AgentConfig struct {
 
 	// Verbose enables detailed logging of agent operations.
 	Verbose bool
+
+	// OnEvent is an optional callback for agent events. When set, the agent
+	// calls it for each significant event during Prompt execution (text,
+	// tool_use, tool_result, thinking, error, done, usage). If the callback
+	// returns an error, the agent loop is aborted.
+	OnEvent func(ctx context.Context, event AgentEvent) error
 }
 
 // AgentState represents the current state of the agent.
@@ -48,6 +56,42 @@ const (
 	// StateError means the agent encountered an unrecoverable error.
 	StateError
 )
+
+// ---------------------------------------------------------------------------
+// AgentEvent
+// ---------------------------------------------------------------------------
+
+// AgentEventType identifies the kind of event emitted by the agent during
+// Prompt execution.
+type AgentEventType string
+
+const (
+	AgentText       AgentEventType = "text"
+	AgentToolUse    AgentEventType = "tool_use"
+	AgentToolResult AgentEventType = "tool_result"
+	AgentThinking   AgentEventType = "thinking"
+	AgentError      AgentEventType = "error"
+	AgentDone       AgentEventType = "done"
+	AgentUsage      AgentEventType = "usage"
+)
+
+// AgentEvent represents an event emitted during agent execution.
+// The Type field determines which other fields are populated.
+type AgentEvent struct {
+	// Type identifies the kind of event.
+	Type AgentEventType
+
+	// Content carries text content for text, tool_result, error, and thinking events.
+	Content string
+
+	// Data carries additional structured data per event type:
+	//
+	//	AgentToolUse:    {"name":"tool_name","input":"{\"path\":\"...\"}","id":"toolu_xxx"}
+	//	AgentToolResult: {"id":"toolu_xxx","is_error":false}
+	//	AgentDone:       {"stop_reason":"end_turn"}
+	//	AgentUsage:      {"input_tokens":100,"output_tokens":50,"thinking_tokens":10}
+	Data map[string]any
+}
 
 // String returns a human-readable name for the agent state.
 func (s AgentState) String() string {
