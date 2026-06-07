@@ -50,10 +50,10 @@ func main() {
 
 	// Phase 1c: Pipe input detection.
 	// Read stdin when it is not a terminal (e.g., cat file | xor -p "...").
-	// This is only used for prompt and json modes; tui and rpc handle stdin
-	// differently (tui needs a terminal, rpc uses stdin for its protocol).
+	// This is only used for prompt, json, and auto modes; tui and rpc handle
+	// stdin differently (tui needs a terminal, rpc uses stdin for its protocol).
 	var pipedInput string
-	if mode == "prompt" || mode == "json" {
+	if mode == "prompt" || mode == "json" || mode == "auto" {
 		stat, _ := os.Stdin.Stat()
 		if (stat.Mode() & os.ModeCharDevice) == 0 {
 			data, err := io.ReadAll(os.Stdin)
@@ -77,8 +77,9 @@ func main() {
 	}
 
 	// Default mode: TUI when no prompt provided, prompt when prompt provided.
+	// Pipe input forces prompt mode (TUI needs a real terminal).
 	if !modeSet || mode == "auto" {
-		if hasPrompt {
+		if hasPrompt || pipedInput != "" {
 			mode = "prompt"
 		} else {
 			mode = "tui"
@@ -86,7 +87,7 @@ func main() {
 	}
 
 	// Phase 1e: Assemble final prompt.
-	// Order: @file context → piped input → explicit prompt.
+	// Order: @file context → piped input → explicit prompt (or default instruction).
 	// Each section is separated by a blank line.
 	{
 		var parts []string
@@ -98,6 +99,8 @@ func main() {
 		}
 		if prompt != "" {
 			parts = append(parts, prompt)
+		} else if pipedInput != "" {
+			parts = append(parts, "Process the above content.")
 		}
 		prompt = strings.Join(parts, "\n\n")
 	}
