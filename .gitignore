@@ -6,6 +6,11 @@
 .DS_Store
 Thumbs.db
 
+# Nix / direnv
+.direnv/
+result
+result-*
+
 # LLM Wiki — raw packets and auto-generated metadata
 .llm-wiki/raw/
 .llm-wiki/meta/
