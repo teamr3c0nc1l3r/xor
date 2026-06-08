@@ -41,13 +41,24 @@ func NewAgentBridge(agent *xoragent.Agent) *AgentBridge {
 //
 // The output channel is closed when the stream ends (success, error, or abort).
 // The abort channel signals the bridge to cancel the underlying LLM call.
+//
+// A recover() guard catches panics so the channel is never closed silently
+// without an error message — that would leave the TUI stuck in ModeStreaming.
 func (ab *AgentBridge) RunPrompt(
 	ctx context.Context,
 	prompt string,
 	out chan<- StreamMsg,
 	abort <-chan struct{},
 ) {
-	defer close(out)
+	defer func() {
+		if r := recover(); r != nil {
+			out <- StreamMsg{
+				Type: "error",
+				Error: fmt.Errorf("bridge panic: %v", r),
+			}
+		}
+		close(out)
+	}()
 
 	// Create a cancellable context for this prompt.
 	promptCtx, cancel := context.WithCancel(ctx)

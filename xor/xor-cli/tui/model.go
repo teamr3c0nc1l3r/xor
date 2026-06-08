@@ -614,12 +614,18 @@ func (m *Model) renderEntry(entry ConversationEntry) string {
 // ---------------------------------------------------------------------------
 
 // waitForStream returns a tea.Cmd that reads from the streamEvents channel
-// once and returns the received value (or nil if closed).
+// once and returns the received value. If the channel is closed without
+// producing a message, it returns an error StreamMsg so the TUI does not
+// get stuck in ModeStreaming (Bubble Tea silently drops nil messages).
 func waitForStream(ch <-chan StreamMsg) tea.Cmd {
 	return func() tea.Msg {
 		msg, ok := <-ch
 		if !ok {
-			return nil
+			// Channel closed without a message — the bridge likely panicked.
+			return StreamMsg{
+				Type: "error",
+				Error: fmt.Errorf("stream closed unexpectedly — connection lost or bridge crashed"),
+			}
 		}
 		return msg
 	}

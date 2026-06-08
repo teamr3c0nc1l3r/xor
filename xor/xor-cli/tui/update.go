@@ -458,8 +458,20 @@ func (m *Model) handleStreamDone() (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) handleStreamError(msg StreamMsg) (tea.Model, tea.Cmd) {
-	m.mode = ModeError
+	// Transition back to input mode so the user can immediately retry.
+	m.mode = ModeInput
 	m.spinnerActive = false
+
+	// Properly clean up the streaming assistant entry.
+	m.StopStreaming()
+	m.streamingIdx = -1
+
+	// Nil out stream plumbing so stale references are clear.
+	m.streamEvents = nil
+	if m.abortChan != nil {
+		close(m.abortChan)
+		m.abortChan = nil
+	}
 
 	// Create an error entry so the user sees what happened.
 	errEntry := ConversationEntry{
@@ -468,13 +480,9 @@ func (m *Model) handleStreamError(msg StreamMsg) (tea.Model, tea.Cmd) {
 		HasRendered: true,
 		Timestamp:   time.Now(),
 	}
-	if m.streamingIdx >= 0 && m.streamingIdx < len(m.entries) {
-		// Replace the streaming entry with the error.
-		m.entries[m.streamingIdx] = errEntry
-	} else {
-		m.entries = append(m.entries, errEntry)
-	}
-	m.streamingIdx = -1
+	// Replace the streaming entry if there is one, otherwise append.
+	// After StopStreaming, streamingIdx is -1, so we always append.
+	m.entries = append(m.entries, errEntry)
 
 	m.updateViewport()
 	return m, nil
