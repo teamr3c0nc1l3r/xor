@@ -134,7 +134,19 @@ func (m Model) renderFooter() string {
 
 	// Join with │ separator.
 	separator := m.styles.MutedStyle.Render(" │ ")
-	return strings.Join(parts, separator)
+	footerStr := strings.Join(parts, separator)
+
+	// Pad to terminal width so residual characters from a longer
+	// previous footer (e.g. " ⣾ xor is thinking...") are fully
+	// overwritten instead of lingering on screen.
+	if m.width > 0 {
+		// Get the visible length (strip ANSI from styles used above)
+		if pad := m.width - 2 - lipgloss.Width(footerStr); pad > 0 {
+			footerStr += strings.Repeat(" ", pad)
+		}
+	}
+
+	return footerStr
 }
 
 // ---------------------------------------------------------------------------

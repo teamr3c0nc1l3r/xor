@@ -450,6 +450,11 @@ func (m *Model) handleStreamUsage(msg StreamMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) handleStreamDone() (tea.Model, tea.Cmd) {
+	// If the stream was aborted, ignore the "done" message.
+	if m.streamAborted {
+		m.streamAborted = false
+		return m, nil
+	}
 	m.mode = ModeInput
 	m.spinnerActive = false
 	m.StopStreaming()
@@ -458,6 +463,13 @@ func (m *Model) handleStreamDone() (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) handleStreamError(msg StreamMsg) (tea.Model, tea.Cmd) {
+	// If the user intentionally aborted the stream, don't show
+	// the resulting "context canceled" error as a conversation entry.
+	if m.streamAborted {
+		m.streamAborted = false
+		return m, nil
+	}
+
 	// Transition back to input mode so the user can immediately retry.
 	m.mode = ModeInput
 	m.spinnerActive = false
@@ -480,8 +492,6 @@ func (m *Model) handleStreamError(msg StreamMsg) (tea.Model, tea.Cmd) {
 		HasRendered: true,
 		Timestamp:   time.Now(),
 	}
-	// Replace the streaming entry if there is one, otherwise append.
-	// After StopStreaming, streamingIdx is -1, so we always append.
 	m.entries = append(m.entries, errEntry)
 
 	m.updateViewport()

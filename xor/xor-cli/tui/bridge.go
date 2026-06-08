@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	xorllm "github.com/earendil-works/xor/xor-llm"
 	xoragent "github.com/earendil-works/xor/xor-agent"
@@ -16,12 +17,6 @@ import (
 // AgentBridge manages the lifecycle of a streaming agent interaction.
 // It wraps an xoragent.Agent and provides a goroutine-safe streaming API
 // that sends StreamMsg values into a channel consumable by the TUI update loop.
-//
-// Phase 1: The bridge delegates to Agent.PromptStream for the initial LLM
-// call. Tool calls are forwarded as informational StreamMsg values but are
-// not executed — the agent loop for tool execution is a Phase 2 feature.
-// After the stream completes, messages are synced back to the Agent via
-// AppendMessages.
 type AgentBridge struct {
 	agent    *xoragent.Agent
 	messages []xorllm.Message
@@ -41,9 +36,6 @@ func NewAgentBridge(agent *xoragent.Agent) *AgentBridge {
 //
 // The output channel is closed when the stream ends (success, error, or abort).
 // The abort channel signals the bridge to cancel the underlying LLM call.
-//
-// A recover() guard catches panics so the channel is never closed silently
-// without an error message — that would leave the TUI stuck in ModeStreaming.
 func (ab *AgentBridge) RunPrompt(
 	ctx context.Context,
 	prompt string,
@@ -53,18 +45,16 @@ func (ab *AgentBridge) RunPrompt(
 	defer func() {
 		if r := recover(); r != nil {
 			out <- StreamMsg{
-				Type: "error",
+				Type:  "error",
 				Error: fmt.Errorf("bridge panic: %v", r),
 			}
 		}
 		close(out)
 	}()
 
-	// Create a cancellable context for this prompt.
 	promptCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	// Forward abort signals.
 	go func() {
 		select {
 		case <-abort:
@@ -73,91 +63,110 @@ func (ab *AgentBridge) RunPrompt(
 		}
 	}()
 
-	// Use Agent.PromptStream to get the event channel.
-	// PromptStream internally appends the user message to agent state.
 	eventCh, err := ab.agent.PromptStream(promptCtx, prompt)
 	if err != nil {
 		out <- StreamMsg{Type: "error", Error: err}
 		return
 	}
 
-	// Accumulate assistant content blocks across events.
-	// For the OpenAI-compatible provider, text arrives as content_block_delta
-	// events, and the final message_delta carries the complete response
-	// (including tool calls and usage). We also track text here so we can
-	// build the assistant message after the stream completes.
-	var textBuilder strings.Builder
+	// Safety timer: if we receive text but the stream never signals
+	// completion (no [DONE], no close), fire after responseTimeout to
+	// prevent the TUI hanging in ModeStreaming indefinitely.
+	const (
+		responseTimeout = 30 * time.Second
+		maxSilent       = 120 * time.Second
+	)
+	responseTimer := time.NewTimer(maxSilent)
+	defer responseTimer.Stop()
+	gotFirstDelta := false
+
+		var textBuilder strings.Builder
 	var toolCalls []ToolBox
+	streamDone := false
 
-	for event := range eventCh {
-		switch event.Type {
-		case "content_block_delta":
-			if event.Delta != nil {
-				switch {
-				case event.Delta.Text != "":
-					textBuilder.WriteString(event.Delta.Text)
-					out <- StreamMsg{
-						Type: "delta",
-						Text: event.Delta.Text,
-					}
-
-				case event.Delta.Thinking != "":
-					out <- StreamMsg{
-						Type:     "thinking_delta",
-						Thinking: event.Delta.Thinking,
-					}
-				}
+	for !streamDone {
+		select {
+		case <-responseTimer.C:
+			msg := "stream did not complete"
+			if gotFirstDelta {
+				msg = fmt.Sprintf("stream timed out %.0fs after first text", responseTimeout.Seconds())
 			}
-
-		case "message_delta":
-			// Final chunk — the response carries the complete content
-			// including any tool calls that were accumulated during the stream.
-			if event.Response != nil {
-				// Extract tool calls from the final response.
-				for _, block := range event.Response.Content {
-					if block.Type == xorllm.ContentToolUse {
-						tb := ToolBox{
-							ID:        block.ToolUseID,
-							ToolName:  block.ToolName,
-							Arguments: string(block.Input),
-							Status:    ToolPending,
-							Collapsed: true,
-						}
-						toolCalls = append(toolCalls, tb)
-						out <- StreamMsg{
-							Type:       "tool_call",
-							ToolCallID: block.ToolUseID,
-							ToolName:   block.ToolName,
-							ToolInput:  string(block.Input),
-						}
-					}
-				}
-
-				// Forward usage info.
-				if event.Response.Usage != (xorllm.Usage{}) {
-					out <- StreamMsg{
-						Type:  "usage",
-						Usage: &event.Response.Usage,
-					}
-				}
-			}
-
-		case "done":
-			// Stream completed — fall through to finalisation below.
-
-		case "error":
-			out <- StreamMsg{Type: "error", Error: fmt.Errorf(event.Error)}
+			out <- StreamMsg{Type: "error", Error: fmt.Errorf(msg)}
 			return
+
+		case event, ok := <-eventCh:
+			if !ok {
+				streamDone = true
+				continue
+			}
+
+			if !gotFirstDelta && event.Type != "done" && event.Type != "error" {
+				gotFirstDelta = true
+				responseTimer.Reset(responseTimeout)
+			}
+
+			switch event.Type {
+			case "content_block_delta":
+				if gotFirstDelta {
+					responseTimer.Reset(responseTimeout)
+				}
+				if event.Delta != nil {
+					switch {
+					case event.Delta.Text != "":
+						textBuilder.WriteString(event.Delta.Text)
+						out <- StreamMsg{
+							Type: "delta",
+							Text: event.Delta.Text,
+						}
+					case event.Delta.Thinking != "":
+						out <- StreamMsg{
+							Type:     "thinking_delta",
+							Thinking: event.Delta.Thinking,
+						}
+					}
+				}
+
+			case "message_delta":
+				if event.Response != nil {
+					for _, block := range event.Response.Content {
+						if block.Type == xorllm.ContentToolUse {
+							tb := ToolBox{
+								ID:        block.ToolUseID,
+								ToolName:  block.ToolName,
+								Arguments: string(block.Input),
+								Status:    ToolPending,
+								Collapsed: true,
+							}
+							toolCalls = append(toolCalls, tb)
+							out <- StreamMsg{
+								Type:       "tool_call",
+								ToolCallID: block.ToolUseID,
+								ToolName:   block.ToolName,
+								ToolInput:  string(block.Input),
+							}
+						}
+					}
+					if event.Response.Usage != (xorllm.Usage{}) {
+						out <- StreamMsg{
+							Type:  "usage",
+							Usage: &event.Response.Usage,
+						}
+					}
+				}
+
+			case "done":
+
+			case "error":
+				out <- StreamMsg{Type: "error", Error: fmt.Errorf(event.Error)}
+				return
+			}
 		}
 	}
 
-	// The event channel was closed — the stream is done.
-	// Build the assistant message from accumulated content.
+// Build the assistant message from accumulated content.
 	assistantBlocks := []xorllm.ContentBlock{
 		{Type: xorllm.ContentText, Text: textBuilder.String()},
 	}
-
-	// If we have tool calls, add tool_use blocks.
 	for _, tc := range toolCalls {
 		assistantBlocks = append(assistantBlocks, xorllm.ContentBlock{
 			Type:      xorllm.ContentToolUse,
@@ -166,8 +175,6 @@ func (ab *AgentBridge) RunPrompt(
 			Input:     []byte(tc.Arguments),
 		})
 	}
-
-	// Append the assistant message to our local copy and sync to the agent.
 	assistantMsg := xorllm.Message{
 		Role:    xorllm.RoleAssistant,
 		Content: assistantBlocks,
@@ -175,7 +182,6 @@ func (ab *AgentBridge) RunPrompt(
 	ab.messages = append(ab.messages, assistantMsg)
 	ab.agent.AppendMessages(assistantMsg)
 
-	// Signal done.
 	out <- StreamMsg{Type: "done"}
 }
 

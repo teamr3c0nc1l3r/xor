@@ -356,9 +356,10 @@ type Model struct {
 	streamingIdx   int // index into entries that is currently being streamed; -1 = none
 
 	// Stream plumbing
-	streamEvents chan StreamMsg
-	mode         Mode
-	abortChan    chan struct{}
+	streamEvents  chan StreamMsg
+	mode          Mode
+	abortChan     chan struct{}
+	streamAborted bool // set by abortCurrentStream; suppresses "context canceled" error entries
 
 	// Tool boxes in-flight
 	activeToolBoxes map[string]*ToolBox
@@ -638,6 +639,7 @@ func (m *Model) startPrompt(prompt string) tea.Cmd {
 	streamCh := make(chan StreamMsg, 64)
 	m.streamEvents = streamCh
 	m.abortChan = make(chan struct{})
+	m.streamAborted = false
 	m.mode = ModeStreaming
 	m.spinnerActive = true
 
@@ -666,14 +668,19 @@ func (m *Model) cycleModel() {
 }
 
 // abortCurrentStream cancels an in-progress stream by closing the abort channel.
+// This is called when the user presses Escape during streaming.
+// We set streamAborted so that the subsequent "context canceled" error from
+// the bridge is not shown as a conversation error entry.
 func (m *Model) abortCurrentStream() {
 	if m.abortChan != nil {
 		close(m.abortChan)
 		m.abortChan = nil
 	}
+	m.streamEvents = nil
 	m.mode = ModeInput
 	m.spinnerActive = false
 	m.StopStreaming()
+	m.streamAborted = true
 	m.updateViewport()
 }
 
