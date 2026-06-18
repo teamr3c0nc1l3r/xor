@@ -110,9 +110,9 @@ func (m Model) renderFooter() string {
 	}
 
 	// Thinking level.
-	if m.thinking != "" && m.thinking != "none" {
+	if m.footer.Thinking != "" && m.footer.Thinking != "none" {
 		parts = append(parts, m.styles.MutedStyle.Render(
-			fmt.Sprintf("thinking: %s", m.thinking),
+			fmt.Sprintf("thinking: %s", m.footer.Thinking),
 		))
 	}
 

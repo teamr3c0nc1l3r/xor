@@ -436,7 +436,7 @@ func NewModel(agent *xoragent.Agent, modelName, cwd string, models []xorllm.Mode
 		editor:          NewEditor("> "),
 		viewport:        vp,
 		spinner:         s,
-		footer:          FooterModel{ModelName: modelName, CWD: cwd, Visible: true},
+		footer:          FooterModel{ModelName: modelName, Thinking: string(thinking), CWD: cwd, Visible: true},
 		entries:         make([]ConversationEntry, 0),
 		streamingIdx:    -1,
 		streamEvents:    nil,
@@ -667,6 +667,21 @@ func (m *Model) cycleModel() {
 	m.modelName = newModel
 	m.agent.SetModel(newModel)
 	m.footer.ModelName = newModel
+}
+
+// cycleThinking advances the thinking level and pushes the new value
+// to the agent. The order is: none → low → medium → high → none.
+func (m *Model) cycleThinking() {
+	next := map[xorllm.ThinkingLevel]xorllm.ThinkingLevel{
+		xorllm.ThinkingNone:   xorllm.ThinkingLow,
+		xorllm.ThinkingLow:    xorllm.ThinkingMedium,
+		xorllm.ThinkingMedium: xorllm.ThinkingHigh,
+		xorllm.ThinkingHigh:   xorllm.ThinkingNone,
+		"":                    xorllm.ThinkingLow, // treat empty as none
+	}
+	m.thinking = next[m.thinking]
+	m.agent.SetThinking(m.thinking)
+	m.footer.Thinking = string(m.thinking)
 }
 
 // abortCurrentStream cancels an in-progress stream by closing the abort channel.

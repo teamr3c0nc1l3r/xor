@@ -28,6 +28,7 @@ type keyMap struct {
 	ToggleThinking key.Binding
 	ToggleTools   key.Binding
 	CycleModel    key.Binding
+	CycleThinking key.Binding
 }
 
 // defaultKeyMap returns the default set of key bindings.
@@ -77,6 +78,10 @@ func defaultKeyMap() keyMap {
 			key.WithKeys("ctrl+p"),
 			key.WithHelp("ctrl+p", "cycle model"),
 		),
+		CycleThinking: key.NewBinding(
+			key.WithKeys("ctrl+shift+t"),
+			key.WithHelp("ctrl+shift+t", "cycle thinking level"),
+		),
 	}
 }
 
@@ -92,7 +97,7 @@ func (k keyMap) FullHelp() [][]key.Binding {
 		{k.AbortStream, k.HistoryUp, k.HistoryDown},
 		{k.PageUp, k.PageDown},
 		{k.ToggleThinking, k.ToggleTools},
-		{k.CycleModel},
+		{k.CycleModel, k.CycleThinking},
 	}
 }
 
@@ -236,6 +241,10 @@ func (m *Model) handleKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case key.Matches(msg, defaultKeyMap().CycleModel):
 		m.cycleModel()
+		m.updateViewport()
+		return m, nil
+	case key.Matches(msg, defaultKeyMap().CycleThinking):
+		m.cycleThinking()
 		m.updateViewport()
 		return m, nil
 	}

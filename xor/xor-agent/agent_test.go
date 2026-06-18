@@ -399,3 +399,53 @@ func TestLoadedPromptTemplates_AfterPrompt(t *testing.T) {
 		t.Errorf("LoadedPromptTemplates() = nil, want non-nil slice")
 	}
 }
+
+func TestAgent_SetThinking(t *testing.T) {
+	rp := newRecordingProvider()
+	agent := NewAgent(AgentConfig{
+		Provider: rp,
+		Model:    "test-model",
+		Thinking: xorllm.ThinkingNone,
+	})
+
+	// Change to Medium and verify it takes effect on next Prompt.
+	agent.SetThinking(xorllm.ThinkingMedium)
+
+	if _, err := agent.Prompt(context.Background(), "hi"); err != nil {
+		t.Fatalf("Prompt: %v", err)
+	}
+
+	last := rp.LastRequest()
+	if last == nil {
+		t.Fatal("LastRequest() = nil, want recorded request")
+	}
+	if last.Thinking == nil {
+		t.Fatal("req.Thinking = nil after SetThinking(Medium), want *ThinkingConfig")
+	}
+	if last.Thinking.Level != xorllm.ThinkingMedium {
+		t.Errorf("Level = %q, want %q", last.Thinking.Level, xorllm.ThinkingMedium)
+	}
+
+	// Change back to None and verify it's omitted.
+	agent.SetThinking(xorllm.ThinkingNone)
+
+	rp2 := newRecordingProvider()
+	agent2 := NewAgent(AgentConfig{
+		Provider: rp2,
+		Model:    "test-model",
+		Thinking: xorllm.ThinkingHigh,
+	})
+	agent2.SetThinking(xorllm.ThinkingNone)
+
+	if _, err := agent2.Prompt(context.Background(), "hi"); err != nil {
+		t.Fatalf("Prompt: %v", err)
+	}
+
+	last2 := rp2.LastRequest()
+	if last2 == nil {
+		t.Fatal("LastRequest() = nil, want recorded request")
+	}
+	if last2.Thinking != nil {
+		t.Errorf("req.Thinking = %+v after SetThinking(None), want nil", last2.Thinking)
+	}
+}
