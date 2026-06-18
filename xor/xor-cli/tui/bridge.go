@@ -14,6 +14,17 @@ import (
 // AgentBridge
 // ---------------------------------------------------------------------------
 
+// drainTimer consumes any pending value from a Timer's channel so
+// the next Reset() does not race with a stale token.
+func drainTimer(t *time.Timer) {
+	if !t.Stop() {
+		select {
+		case <-t.C:
+		default:
+		}
+	}
+}
+
 // AgentBridge manages the lifecycle of a streaming agent interaction.
 // It wraps an xoragent.Agent and provides a goroutine-safe streaming API
 // that sends StreamMsg values into a channel consumable by the TUI update loop.
@@ -69,29 +80,24 @@ func (ab *AgentBridge) RunPrompt(
 		return
 	}
 
-	// Safety timer: if we receive text but the stream never signals
-	// completion (no [DONE], no close), fire after responseTimeout to
-	// prevent the TUI hanging in ModeStreaming indefinitely.
-	const (
-		responseTimeout = 30 * time.Second
-		maxSilent       = 120 * time.Second
-	)
+	// Safety timer: single-use timer — if the stream produces no events
+	// for maxSilent, fire to prevent the TUI hanging in ModeStreaming
+	// indefinitely. If Reset is ever needed in future, wrap in drainTimer().
+	const maxSilent = 120 * time.Second
 	responseTimer := time.NewTimer(maxSilent)
 	defer responseTimer.Stop()
-	gotFirstDelta := false
 
-		var textBuilder strings.Builder
+	var textBuilder strings.Builder
 	var toolCalls []ToolBox
 	streamDone := false
 
 	for !streamDone {
 		select {
 		case <-responseTimer.C:
-			msg := "stream did not complete"
-			if gotFirstDelta {
-				msg = fmt.Sprintf("stream timed out %.0fs after first text", responseTimeout.Seconds())
+			out <- StreamMsg{
+				Type:  "error",
+				Error: fmt.Errorf("stream did not produce events for %.0fs", maxSilent.Seconds()),
 			}
-			out <- StreamMsg{Type: "error", Error: fmt.Errorf(msg)}
 			return
 
 		case event, ok := <-eventCh:
@@ -100,16 +106,8 @@ func (ab *AgentBridge) RunPrompt(
 				continue
 			}
 
-			if !gotFirstDelta && event.Type != "done" && event.Type != "error" {
-				gotFirstDelta = true
-				responseTimer.Reset(responseTimeout)
-			}
-
 			switch event.Type {
 			case "content_block_delta":
-				if gotFirstDelta {
-					responseTimer.Reset(responseTimeout)
-				}
 				if event.Delta != nil {
 					switch {
 					case event.Delta.Text != "":
