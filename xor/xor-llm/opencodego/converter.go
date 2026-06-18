@@ -64,9 +64,15 @@ type chatToolCall struct {
 }
 
 // chatToolCallFunc is the function call within a tool call.
+//
+// Arguments is a string (not json.RawMessage) because the OpenAI protocol
+// sends `arguments` as a JSON-encoded string. Using string here lets the
+// Go json package auto-unescape the JSON string on parse, so streaming
+// deltas can be concatenated as plain strings. The marshaling tag
+// `json:"arguments"` re-encodes it as a JSON string on the wire.
 type chatToolCallFunc struct {
-	Name      string          `json:"name"`
-	Arguments json.RawMessage `json:"arguments"`
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
 }
 
 // ---------------------------------------------------------------------------
@@ -166,17 +172,20 @@ func toChatRequest(req *xorllm.Request) *chatRequest {
 				if cm.ToolCalls == nil {
 					cm.ToolCalls = make([]chatToolCall, 0)
 				}
-				// OpenAI tool calls from assistant messages.
-				args := block.Input
-				if args == nil {
-					args = json.RawMessage("{}")
+				// OpenAI tool calls from assistant messages. The wire
+				// format expects `arguments` as a JSON string; if the
+				// stored Input is a JSON object, json.Marshal(string(...))
+				// wraps it in quotes and escapes the inner quotes.
+				argsStr := string(block.Input)
+				if block.Input == nil || argsStr == "" {
+					argsStr = "{}"
 				}
 				cm.ToolCalls = append(cm.ToolCalls, chatToolCall{
 					ID:   block.ToolUseID,
 					Type: "function",
 					Function: chatToolCallFunc{
 						Name:      block.ToolName,
-						Arguments: args,
+						Arguments: argsStr,
 					},
 				})
 
@@ -268,7 +277,7 @@ func messageContentToBlocks(msg *chatRespMsg) []xorllm.ContentBlock {
 			Type:      xorllm.ContentToolUse,
 			ToolUseID: tc.ID,
 			ToolName:  tc.Function.Name,
-			Input:     tc.Function.Arguments,
+			Input:     json.RawMessage(tc.Function.Arguments),
 		})
 	}
 
@@ -387,24 +396,9 @@ func (a *accumulatedStreamState) mergeToolCall(tc chatToolCall) {
 	if tc.Function.Name != "" {
 		slot.Function.Name = tc.Function.Name
 	}
-	if tc.Function.Arguments != nil {
-		slot.Function.Arguments = appendJSON(slot.Function.Arguments, tc.Function.Arguments)
+	if tc.Function.Arguments != "" {
+		slot.Function.Arguments += tc.Function.Arguments
 	}
-}
-
-// appendJSON concatenates two JSON fragments. Returns the second if the first is empty.
-func appendJSON(a, b json.RawMessage) json.RawMessage {
-	if len(a) == 0 {
-		return b
-	}
-	if len(b) == 0 {
-		return a
-	}
-	// Simple concatenation for streaming JSON fragments.
-	result := make(json.RawMessage, len(a)+len(b))
-	copy(result, a)
-	copy(result[len(a):], b)
-	return result
 }
 
 // buildFinalEvent creates a "message_delta" StreamEvent with the full accumulated
@@ -437,7 +431,7 @@ func buildFinalEvent(evt streamEvent, acc *accumulatedStreamState) (*xorllm.Stre
 			Type:      xorllm.ContentToolUse,
 			ToolUseID: tc.ID,
 			ToolName:  tc.Function.Name,
-			Input:     tc.Function.Arguments,
+			Input:     json.RawMessage(tc.Function.Arguments),
 		})
 	}
 

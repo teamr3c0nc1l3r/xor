@@ -192,8 +192,8 @@ func TestMergeToolCall_TypicalStreamingSequence(t *testing.T) {
 	acc.mergeToolCall(chatToolCall{Function: chatToolCallFunc{Name: "bash"}})
 
 	// Delta 3+: Arguments fragments
-	acc.mergeToolCall(chatToolCall{Function: chatToolCallFunc{Arguments: json.RawMessage(`{"command":`)}})
-	acc.mergeToolCall(chatToolCall{Function: chatToolCallFunc{Arguments: json.RawMessage(`"ls"}`)}})
+	acc.mergeToolCall(chatToolCall{Function: chatToolCallFunc{Arguments: `{"command":`}})
+	acc.mergeToolCall(chatToolCall{Function: chatToolCallFunc{Arguments: `"ls"}`}})
 
 	slot := acc.toolCalls[0]
 	if slot == nil {
@@ -205,7 +205,7 @@ func TestMergeToolCall_TypicalStreamingSequence(t *testing.T) {
 	if slot.Function.Name != "bash" {
 		t.Errorf("Name = %q, want %q", slot.Function.Name, "bash")
 	}
-	if got := string(slot.Function.Arguments); got != `{"command":"ls"}` {
+	if got := slot.Function.Arguments; got != `{"command":"ls"}` {
 		t.Errorf("Arguments = %q, want %q", got, `{"command":"ls"}`)
 	}
 }
@@ -218,12 +218,12 @@ func TestMergeToolCall_ArgOnlyFirstDelta(t *testing.T) {
 			t.Fatalf("mergeToolCall panicked on arg-only first delta: %v", r)
 		}
 	}()
-	acc.mergeToolCall(chatToolCall{Function: chatToolCallFunc{Arguments: json.RawMessage(`{"a":1}`)}})
+	acc.mergeToolCall(chatToolCall{Function: chatToolCallFunc{Arguments: `{"a":1}`}})
 
 	if acc.toolCalls[0] == nil {
 		t.Fatal("slot 0 not created for arg-only first delta")
 	}
-	if got := string(acc.toolCalls[0].Function.Arguments); got != `{"a":1}` {
+	if got := acc.toolCalls[0].Function.Arguments; got != `{"a":1}` {
 		t.Errorf("Arguments = %q, want %q", got, `{"a":1}`)
 	}
 }
