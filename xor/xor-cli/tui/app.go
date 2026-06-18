@@ -5,7 +5,10 @@ import (
 	"os"
 	"path/filepath"
 
+	agentcontext "github.com/earendil-works/xor/xor-agent/context"
 	xoragent "github.com/earendil-works/xor/xor-agent"
+	"github.com/earendil-works/xor/xor-agent/prompts"
+	"github.com/earendil-works/xor/xor-agent/skills"
 	xorllm "github.com/earendil-works/xor/xor-llm"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -37,6 +40,18 @@ type RunOptions struct {
 	// Models is the list of available models for Ctrl+P cycling in the TUI.
 	// If nil or empty, model cycling is disabled.
 	Models []xorllm.Model
+
+	// LoadedSkills is the list of skills discovered at startup. Surfaces
+	// in the welcome screen so the user knows which skills are available.
+	LoadedSkills []skills.Skill
+
+	// LoadedContextFiles is the list of context files (AGENTS.md, CLAUDE.md)
+	// discovered at startup. Surfaces in the welcome screen.
+	LoadedContextFiles []agentcontext.ContextFile
+
+	// LoadedPromptTemplates is the list of prompt templates discovered
+	// at startup. Surfaces in the welcome screen.
+	LoadedPromptTemplates []prompts.PromptTemplate
 }
 
 // ---------------------------------------------------------------------------
@@ -58,7 +73,10 @@ func Run(opts RunOptions) error {
 		opts.ModelName = "xor"
 	}
 
-	m := NewModel(opts.Agent, opts.ModelName, opts.CWD, opts.Models, opts.Thinking)
+	m := NewModel(
+		opts.Agent, opts.ModelName, opts.CWD, opts.Models, opts.Thinking,
+		opts.LoadedSkills, opts.LoadedContextFiles, opts.LoadedPromptTemplates,
+	)
 
 	// Load theme if specified.
 	if opts.ThemeName != "" {

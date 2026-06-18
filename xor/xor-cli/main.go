@@ -242,13 +242,20 @@ func main() {
 	switch mode {
 	case "tui":
 		cwd, _ := os.Getwd()
+		// Populate the loader caches so the TUI welcome screen can
+		// show the discovered skills/context files/prompt templates
+		// at startup (Plan 011). Best-effort — errors are ignored.
+		agent.RefreshDiscoveries()
 		err := tui.Run(tui.RunOptions{
-			Agent:     agent,
-			ModelName: model,
-			Thinking:  xorllm.ThinkingLevel(cfg.Agent.Thinking),
-			CWD:       cwd,
-			ThemeName: flags.Theme,
-			Models:    availableModels,
+			Agent:                 agent,
+			ModelName:             model,
+			Thinking:              xorllm.ThinkingLevel(cfg.Agent.Thinking),
+			CWD:                   cwd,
+			ThemeName:             flags.Theme,
+			Models:                availableModels,
+			LoadedSkills:          agent.LoadedSkills(),
+			LoadedContextFiles:    agent.LoadedContextFiles(),
+			LoadedPromptTemplates: agent.LoadedPromptTemplates(),
 		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "xor: tui error: %v\n", err)
