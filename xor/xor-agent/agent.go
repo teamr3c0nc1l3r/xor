@@ -90,6 +90,17 @@ func (a *Agent) SetThinking(level xorllm.ThinkingLevel) {
 	a.cfg.Thinking = level
 }
 
+// ExecuteToolCall executes a single tool call and returns the resulting
+// tool message. This is a public wrapper around the unexported
+// executeOneTool so streaming bridges (which receive tool calls from
+// delta events) can execute them and feed the result back to the
+// next LLM call.
+//
+// Returns nil if the tool is not found in the registry.
+func (a *Agent) ExecuteToolCall(ctx context.Context, tc xorllm.ToolCall) *xorllm.Message {
+	return a.executeOneTool(ctx, tc)
+}
+
 // Messages returns a copy of the conversation history.
 func (a *Agent) Messages() []xorllm.Message {
 	a.mu.Lock()
@@ -365,9 +376,53 @@ func (a *Agent) PromptStream(ctx context.Context, msg string) (<-chan xorllm.Str
 	a.state = StateThinking
 	a.mu.Unlock()
 
+	req := a.buildStreamRequest()
+	ch, err := a.provider.CompleteStream(ctx, req)
+	if err != nil {
+		a.mu.Lock()
+		a.state = StateError
+		a.mu.Unlock()
+		return nil, fmt.Errorf("agent: stream call: %w", err)
+	}
+
+	return ch, nil
+}
+
+// PromptStreamContinue sends another streaming request using the
+// agent's current message history WITHOUT appending a new user
+// message. Used by streaming bridges that have just appended a tool
+// result and want the LLM to continue (after tool execution during
+// streaming). The LLM APIs require every assistant tool_call block
+// to be followed by a tool result; a fresh user message in between
+// would break that contract.
+func (a *Agent) PromptStreamContinue(ctx context.Context) (<-chan xorllm.StreamEvent, error) {
+	a.mu.Lock()
+	a.state = StateThinking
+	a.mu.Unlock()
+
+	req := a.buildStreamRequest()
+	ch, err := a.provider.CompleteStream(ctx, req)
+	if err != nil {
+		a.mu.Lock()
+		a.state = StateError
+		a.mu.Unlock()
+		return nil, fmt.Errorf("agent: stream continue: %w", err)
+	}
+
+	return ch, nil
+}
+
+// buildStreamRequest builds a streaming LLM request from the current
+// agent state. Used by both PromptStream and PromptStreamContinue.
+func (a *Agent) buildStreamRequest() *xorllm.Request {
+	a.mu.Lock()
+	messages := make([]xorllm.Message, len(a.messages))
+	copy(messages, a.messages)
+	a.mu.Unlock()
+
 	req := &xorllm.Request{
 		Model:     a.model,
-		Messages:  a.messages,
+		Messages:  messages,
 		System:    a.buildSystemPrompt(),
 		MaxTokens: a.cfg.MaxTokens,
 		Stream:    true,
@@ -381,15 +436,7 @@ func (a *Agent) PromptStream(ctx context.Context, msg string) (<-chan xorllm.Str
 		req.Tools = toolList
 	}
 
-	ch, err := a.provider.CompleteStream(ctx, req)
-	if err != nil {
-		a.mu.Lock()
-		a.state = StateError
-		a.mu.Unlock()
-		return nil, fmt.Errorf("agent: stream call: %w", err)
-	}
-
-	return ch, nil
+	return req
 }
 
 // ---------------------------------------------------------------------------

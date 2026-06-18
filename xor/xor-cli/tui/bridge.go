@@ -29,8 +29,9 @@ func drainTimer(t *time.Timer) {
 // It wraps an xoragent.Agent and provides a goroutine-safe streaming API
 // that sends StreamMsg values into a channel consumable by the TUI update loop.
 type AgentBridge struct {
-	agent    *xoragent.Agent
-	messages []xorllm.Message
+	agent              *xoragent.Agent
+	messages           []xorllm.Message
+	lastToolCallsResult []ToolBox
 }
 
 // NewAgentBridge creates a bridge that wraps the given agent.
@@ -47,6 +48,13 @@ func NewAgentBridge(agent *xoragent.Agent) *AgentBridge {
 //
 // The output channel is closed when the stream ends (success, error, or abort).
 // The abort channel signals the bridge to cancel the underlying LLM call.
+//
+// If the model returns tool calls, RunPrompt executes them and starts
+// a new stream with the tool results, looping up to maxToolIterations
+// times. This is the tool-execution-during-streaming gap that the
+// audit identified; the previous implementation saved a dangling
+// tool_call message to history and the next prompt failed with
+// "insufficient tool messages following tool_calls".
 func (ab *AgentBridge) RunPrompt(
 	ctx context.Context,
 	prompt string,
@@ -74,10 +82,86 @@ func (ab *AgentBridge) RunPrompt(
 		}
 	}()
 
-	eventCh, err := ab.agent.PromptStream(promptCtx, prompt)
+	const maxToolIterations = 25
+	for iter := 0; iter < maxToolIterations; iter++ {
+		eventCh, err := ab.streamOnce(promptCtx, prompt, out)
+		if err != nil {
+			out <- StreamMsg{Type: "error", Error: err}
+			return
+		}
+		if eventCh == nil {
+			// streamOnce returned nil channel = no more work, final answer reached.
+			break
+		}
+		_ = eventCh // already drained inside streamOnce
+
+		// Check whether the last stream produced tool calls.
+		toolCalls := ab.lastToolCalls()
+		if len(toolCalls) == 0 {
+			break
+		}
+
+		// Execute each tool call and append results to history.
+		for _, tc := range toolCalls {
+			toolCall := xorllm.ToolCall{
+				ID:        tc.ID,
+				Name:      tc.ToolName,
+				Arguments: []byte(tc.Arguments),
+			}
+			resultMsg := ab.agent.ExecuteToolCall(promptCtx, toolCall)
+			if resultMsg != nil {
+				ab.agent.AppendMessages(*resultMsg)
+				ab.messages = append(ab.messages, *resultMsg)
+
+				// Update the tool box with the result.
+				resultText := ""
+				for _, cb := range resultMsg.Content {
+					resultText = cb.ToolResultText()
+					if resultText != "" {
+						break
+					}
+				}
+				out <- StreamMsg{
+					Type:         "tool_result",
+					ToolCallID:   tc.ID,
+					ToolResult:   resultText,
+					ToolIsError:  false,
+				}
+			}
+		}
+		// Next iteration: stream with the tool results appended.
+		prompt = "" // user prompt only on first iter; subsequent iters use history
+	}
+
+	out <- StreamMsg{Type: "done"}
+}
+
+// streamOnce performs one LLM streaming call and returns either:
+//   - (nil, nil)  if the stream produced no tool calls (final answer — caller should break)
+//   - (nil, err)  if the stream errored
+//   - (ch, nil)   (legacy — channel is now drained inside this function)
+//
+// On success the assistant message has been appended to the agent's
+// history and the per-iteration tool calls are stored in
+// lastToolCallsResult for retrieval via lastToolCalls().
+func (ab *AgentBridge) streamOnce(
+	ctx context.Context,
+	prompt string,
+	out chan<- StreamMsg,
+) (interface{}, error) {
+	var eventCh <-chan xorllm.StreamEvent
+	var err error
+	if prompt == "" {
+		// Continuing a tool-execution loop: do NOT append a new user
+		// message (the LLM APIs require a tool result right after the
+		// assistant's tool_calls block; an empty user message would
+		// break that contract).
+		eventCh, err = ab.agent.PromptStreamContinue(ctx)
+	} else {
+		eventCh, err = ab.agent.PromptStream(ctx, prompt)
+	}
 	if err != nil {
-		out <- StreamMsg{Type: "error", Error: err}
-		return
+		return nil, err
 	}
 
 	// Safety timer: single-use timer — if the stream produces no events
@@ -94,11 +178,7 @@ func (ab *AgentBridge) RunPrompt(
 	for !streamDone {
 		select {
 		case <-responseTimer.C:
-			out <- StreamMsg{
-				Type:  "error",
-				Error: fmt.Errorf("stream did not produce events for %.0fs", maxSilent.Seconds()),
-			}
-			return
+			return nil, fmt.Errorf("stream did not produce events for %.0fs", maxSilent.Seconds())
 
 		case event, ok := <-eventCh:
 			if !ok {
@@ -155,13 +235,12 @@ func (ab *AgentBridge) RunPrompt(
 			case "done":
 
 			case "error":
-				out <- StreamMsg{Type: "error", Error: fmt.Errorf(event.Error)}
-				return
+				return nil, fmt.Errorf(event.Error)
 			}
 		}
 	}
 
-// Build the assistant message from accumulated content.
+	// Build the assistant message from accumulated content.
 	assistantBlocks := []xorllm.ContentBlock{
 		{Type: xorllm.ContentText, Text: textBuilder.String()},
 	}
@@ -179,8 +258,20 @@ func (ab *AgentBridge) RunPrompt(
 	}
 	ab.messages = append(ab.messages, assistantMsg)
 	ab.agent.AppendMessages(assistantMsg)
+	ab.lastToolCallsResult = toolCalls
 
-	out <- StreamMsg{Type: "done"}
+	if len(toolCalls) == 0 {
+		// Final answer — signal the outer loop to break.
+		return nil, nil
+	}
+	// Tool calls produced — outer loop will execute and stream again.
+	return eventCh, nil
+}
+
+// lastToolCalls returns the tool calls from the most recent stream.
+// Used by RunPrompt to decide whether to continue the loop.
+func (ab *AgentBridge) lastToolCalls() []ToolBox {
+	return ab.lastToolCallsResult
 }
 
 // Messages returns a copy of the bridge's current message history.

@@ -58,8 +58,9 @@ type chatFunction struct {
 
 // chatToolCall represents a tool call from the assistant.
 type chatToolCall struct {
-	ID       string           `json:"id"`
-	Type     string           `json:"type"`
+	Index    *int            `json:"index,omitempty"`
+	ID       string          `json:"id"`
+	Type     string          `json:"type"`
 	Function chatToolCallFunc `json:"function"`
 }
 
@@ -379,13 +380,25 @@ func newAccumulatedStreamState() *accumulatedStreamState {
 // pre-existing comment in the original code; multi-tool-call turns
 // are an out-of-scope bug for this fix.
 func (a *accumulatedStreamState) mergeToolCall(tc chatToolCall) {
-	slot := a.toolCalls[0]
+	// Use the tool-call's index from the SSE delta to route to the
+	// correct slot. OpenAI streams parallel tool calls in a single
+	// turn, each tagged with an `index` field. The previous
+	// implementation always used index 0, which concatenated all
+	// tool calls' args into one slot (e.g. '{...}{...}{...}').
+	idx := 0
+	if tc.Index != nil {
+		idx = *tc.Index
+	}
+	slot := a.toolCalls[idx]
 	if slot == nil {
 		// Lazily create the slot on the first delta of any kind. This
 		// is the bug fix: the original code accessed slot.Function
 		// before slot existed, panicking on the first ID-only delta.
-		slot = &chatToolCall{}
-		a.toolCalls[0] = slot
+		slot = &chatToolCall{Index: tc.Index}
+		a.toolCalls[idx] = slot
+	}
+	if tc.Index != nil {
+		slot.Index = tc.Index
 	}
 	if tc.ID != "" {
 		slot.ID = tc.ID

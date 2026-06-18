@@ -227,3 +227,47 @@ func TestMergeToolCall_ArgOnlyFirstDelta(t *testing.T) {
 		t.Errorf("Arguments = %q, want %q", got, `{"a":1}`)
 	}
 }
+
+// TestMergeToolCall_ParallelToolCalls verifies that two tool calls in
+// the same SSE stream are routed to different slots by their `index`
+// field, instead of being concatenated into slot 0.
+func TestMergeToolCall_ParallelToolCalls(t *testing.T) {
+	idx0, idx1 := 0, 1
+	acc := newAccumulatedStreamState()
+
+	// First tool call: id=call_a, name=read, args={"path":"/a"}
+	acc.mergeToolCall(chatToolCall{Index: &idx0, ID: "call_a", Type: "function"})
+	acc.mergeToolCall(chatToolCall{Index: &idx0, Function: chatToolCallFunc{Name: "read"}})
+	acc.mergeToolCall(chatToolCall{Index: &idx0, Function: chatToolCallFunc{Arguments: `{"path":`}})
+	acc.mergeToolCall(chatToolCall{Index: &idx0, Function: chatToolCallFunc{Arguments: `"/a"}`}})
+
+	// Second tool call: id=call_b, name=bash, args={"command":"ls"}
+	acc.mergeToolCall(chatToolCall{Index: &idx1, ID: "call_b", Type: "function"})
+	acc.mergeToolCall(chatToolCall{Index: &idx1, Function: chatToolCallFunc{Name: "bash"}})
+	acc.mergeToolCall(chatToolCall{Index: &idx1, Function: chatToolCallFunc{Arguments: `{"command":`}})
+	acc.mergeToolCall(chatToolCall{Index: &idx1, Function: chatToolCallFunc{Arguments: `"ls"}`}})
+
+	if acc.toolCalls[0] == nil {
+		t.Fatal("slot 0 nil")
+	}
+	if acc.toolCalls[1] == nil {
+		t.Fatal("slot 1 nil")
+	}
+	if acc.toolCalls[0].ID != "call_a" {
+		t.Errorf("slot 0 ID = %q, want %q", acc.toolCalls[0].ID, "call_a")
+	}
+	if acc.toolCalls[1].ID != "call_b" {
+		t.Errorf("slot 1 ID = %q, want %q", acc.toolCalls[1].ID, "call_b")
+	}
+	if got := acc.toolCalls[0].Function.Arguments; got != `{"path":"/a"}` {
+		t.Errorf("slot 0 args = %q, want %q", got, `{"path":"/a"}`)
+	}
+	if got := acc.toolCalls[1].Function.Arguments; got != `{"command":"ls"}` {
+		t.Errorf("slot 1 args = %q, want %q", got, `{"command":"ls"}`)
+	}
+	// The bug we fixed: make sure slot 0's args are NOT contaminated
+	// by slot 1's fragments.
+	if got := acc.toolCalls[0].Function.Arguments; got != `{"path":"/a"}` {
+		t.Errorf("slot 0 contaminated: got %q", got)
+	}
+}

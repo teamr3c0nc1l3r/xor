@@ -71,18 +71,22 @@ const (
 //   - "delta"           — text delta to append
 //   - "thinking_delta"  — thinking block delta
 //   - "tool_call"       — tool call appeared (complete, non-streamed)
+//   - "tool_result"     — tool execution completed; ToolResult holds the
+//                          text content, ToolIsError indicates failure
 //   - "usage"           — token usage update
 //   - "done"            — stream complete
 //   - "error"           — stream error
 type StreamMsg struct {
-	Type       string
-	Text       string
-	Thinking   string
-	ToolCallID string
-	ToolName   string
-	ToolInput  string
-	Error      error
-	Usage      *xorllm.Usage
+	Type         string
+	Text         string
+	Thinking     string
+	ToolCallID   string
+	ToolName     string
+	ToolInput    string
+	ToolResult   string
+	ToolIsError  bool
+	Error        error
+	Usage        *xorllm.Usage
 }
 
 // ---------------------------------------------------------------------------

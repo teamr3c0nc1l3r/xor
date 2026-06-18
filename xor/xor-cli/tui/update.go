@@ -394,6 +394,9 @@ func (m *Model) handleStreamMsg(msg StreamMsg) (tea.Model, tea.Cmd) {
 	case "tool_call":
 		return m.handleStreamToolCall(msg)
 
+	case "tool_result":
+		return m.handleStreamToolResult(msg)
+
 	case "usage":
 		return m.handleStreamUsage(msg)
 
@@ -444,6 +447,40 @@ func (m *Model) handleStreamToolCall(msg StreamMsg) (tea.Model, tea.Cmd) {
 		)
 	}
 
+	m.updateViewport()
+	return m, waitForStream(m.streamEvents)
+}
+
+// handleStreamToolResult updates an existing tool box with the
+// execution result and continues waiting for more events.
+func (m *Model) handleStreamToolResult(msg StreamMsg) (tea.Model, tea.Cmd) {
+	if msg.ToolIsError {
+		// Update the active tool box state.
+		if tb, ok := m.activeToolBoxes[msg.ToolCallID]; ok {
+			tb.Status = ToolError
+			tb.Output = msg.ToolResult
+		}
+	} else {
+		if tb, ok := m.activeToolBoxes[msg.ToolCallID]; ok {
+			tb.Status = ToolSuccess
+			tb.Output = msg.ToolResult
+		}
+	}
+	// Mirror the update onto the entry's tool box slice (the one the
+	// viewport actually renders).
+	if m.streamingIdx >= 0 && m.streamingIdx < len(m.entries) {
+		for i, tb := range m.entries[m.streamingIdx].ToolBoxes {
+			if tb.ID == msg.ToolCallID {
+				if msg.ToolIsError {
+					m.entries[m.streamingIdx].ToolBoxes[i].Status = ToolError
+				} else {
+					m.entries[m.streamingIdx].ToolBoxes[i].Status = ToolSuccess
+				}
+				m.entries[m.streamingIdx].ToolBoxes[i].Output = msg.ToolResult
+				break
+			}
+		}
+	}
 	m.updateViewport()
 	return m, waitForStream(m.streamEvents)
 }
