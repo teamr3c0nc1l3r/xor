@@ -82,6 +82,14 @@ func (a *Agent) SetModel(model string) {
 	a.model = model
 }
 
+// SetThinking changes the thinking level for subsequent requests.
+// Safe for concurrent use.
+func (a *Agent) SetThinking(level xorllm.ThinkingLevel) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.cfg.Thinking = level
+}
+
 // Messages returns a copy of the conversation history.
 func (a *Agent) Messages() []xorllm.Message {
 	a.mu.Lock()
