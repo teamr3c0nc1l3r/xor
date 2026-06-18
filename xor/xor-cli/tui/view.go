@@ -99,15 +99,28 @@ func (m Model) renderWelcome() string {
 // files, and prompt templates discovered at startup. Each section is
 // omitted when the corresponding list is empty. Skill lists of more
 // than 6 names are truncated to "first 6, … (N)".
+//
+// Context files are deduplicated by basename — the context loader
+// walks all the way to /, so users typically see the same file name
+// (e.g. AGENTS.md) once per ancestor directory that contains it.
+// The system prompt still includes the full list; the display is
+// just collapsed.
 func (m Model) renderLoadedResources() string {
 	var b strings.Builder
 	labelStyle := m.styles.MutedStyle
 	itemStyle := m.styles.Base
 
 	if len(m.loadedContextFiles) > 0 {
+		// Dedupe by basename. First occurrence wins (closest to cwd).
+		seen := make(map[string]bool, len(m.loadedContextFiles))
 		b.WriteString(labelStyle.Render("[Context]") + "\n")
 		for _, f := range m.loadedContextFiles {
-			b.WriteString(itemStyle.Render("  "+filepath.Base(f.Path)) + "\n")
+			base := filepath.Base(f.Path)
+			if seen[base] {
+				continue
+			}
+			seen[base] = true
+			b.WriteString(itemStyle.Render("  "+base) + "\n")
 		}
 	}
 	if len(m.loadedSkills) > 0 {
