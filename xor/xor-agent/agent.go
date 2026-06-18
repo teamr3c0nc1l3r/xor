@@ -142,6 +142,9 @@ func (a *Agent) Prompt(ctx context.Context, msg string) (*xorllm.Response, error
 			System:   a.buildSystemPrompt(),
 			MaxTokens: a.cfg.MaxTokens,
 		}
+		if tc := a.thinkingConfig(); tc != nil {
+			req.Thinking = tc
+		}
 
 		// Inject tools if any are registered.
 		toolList := a.registry.ToLLMTools()
@@ -295,6 +298,9 @@ func (a *Agent) PromptStream(ctx context.Context, msg string) (<-chan xorllm.Str
 		MaxTokens: a.cfg.MaxTokens,
 		Stream:    true,
 	}
+	if tc := a.thinkingConfig(); tc != nil {
+		req.Thinking = tc
+	}
 
 	toolList := a.registry.ToLLMTools()
 	if len(toolList) > 0 {
@@ -360,6 +366,17 @@ func (a *Agent) buildSystemPrompt() string {
 	}
 
 	return prompt
+}
+
+// thinkingConfig returns the ThinkingConfig for the current agent
+// configuration, or nil if thinking is disabled (empty or
+// ThinkingNone). Provider code uses this to decide whether to
+// request extended reasoning.
+func (a *Agent) thinkingConfig() *xorllm.ThinkingConfig {
+	if a.cfg.Thinking == "" || a.cfg.Thinking == xorllm.ThinkingNone {
+		return nil
+	}
+	return xorllm.NewThinkingConfig(a.cfg.Thinking)
 }
 
 // executeOneTool executes a single tool call and returns the tool result message.

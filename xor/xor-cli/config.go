@@ -57,6 +57,10 @@ type AgentConfig struct {
 	// SystemPrompt overrides the default system prompt.
 	SystemPrompt string `yaml:"systemPrompt"`
 
+	// Thinking selects extended thinking depth: "none" (default),
+	// "low", "medium", or "high". Empty string is treated as "none".
+	Thinking string `yaml:"thinking"`
+
 	// MaxToolIterations limits the tool-use loop to prevent infinite runs.
 	MaxToolIterations int `yaml:"maxToolIterations"`
 }

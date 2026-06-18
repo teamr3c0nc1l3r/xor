@@ -13,14 +13,26 @@ import (
 
 // chatRequest is the OpenAI-compatible chat completions request body.
 type chatRequest struct {
-	Model       string          `json:"model"`
-	Messages    []chatMessage   `json:"messages"`
-	Temperature *float64        `json:"temperature,omitempty"`
-	TopP        *float64        `json:"top_p,omitempty"`
-	MaxTokens   int             `json:"max_tokens,omitempty"`
-	Stop        []string        `json:"stop,omitempty"`
-	Stream      bool            `json:"stream,omitempty"`
-	Tools       []chatTool      `json:"tools,omitempty"`
+	Model           string          `json:"model"`
+	Messages        []chatMessage   `json:"messages"`
+	Temperature     *float64        `json:"temperature,omitempty"`
+	TopP            *float64        `json:"top_p,omitempty"`
+	MaxTokens       int             `json:"max_tokens,omitempty"`
+	Stop            []string        `json:"stop,omitempty"`
+	Stream          bool            `json:"stream,omitempty"`
+	Tools           []chatTool      `json:"tools,omitempty"`
+	ReasoningEffort *string         `json:"reasoning_effort,omitempty"`
+}
+
+// openaiReasoningEffort maps a xorllm.ThinkingLevel to an OpenAI
+// Chat Completions reasoning_effort value. Returns nil if the level
+// is empty or ThinkingNone (caller should omit the field).
+func openaiReasoningEffort(level xorllm.ThinkingLevel) *string {
+	if level == "" || level == xorllm.ThinkingNone {
+		return nil
+	}
+	s := string(level) // "low" / "medium" / "high" — already the right values
+	return &s
 }
 
 // chatMessage is a single message in the OpenAI chat format.
@@ -120,6 +132,13 @@ func toChatRequest(req *xorllm.Request) *chatRequest {
 		MaxTokens:   req.MaxTokens,
 		Stop:        req.StopSequences,
 		Stream:      req.Stream,
+	}
+
+	// Translate thinking to the OpenAI reasoning_effort field used by
+	// o-series models. Other providers may not honor it; opencodego
+	// passes it through unchanged.
+	if req.Thinking != nil {
+		cReq.ReasoningEffort = openaiReasoningEffort(req.Thinking.Level)
 	}
 
 	// Convert messages.

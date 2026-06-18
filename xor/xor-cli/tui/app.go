@@ -22,6 +22,11 @@ type RunOptions struct {
 	// ModelName is the display name of the active model (shown in footer).
 	ModelName string
 
+	// Thinking selects the initial thinking level for the session.
+	// Empty or "none" means thinking is disabled. The user can cycle
+	// this with Ctrl+Shift+T at runtime.
+	Thinking xorllm.ThinkingLevel
+
 	// CWD is the current working directory (shown in footer).
 	CWD string
 
@@ -53,7 +58,7 @@ func Run(opts RunOptions) error {
 		opts.ModelName = "xor"
 	}
 
-	m := NewModel(opts.Agent, opts.ModelName, opts.CWD, opts.Models)
+	m := NewModel(opts.Agent, opts.ModelName, opts.CWD, opts.Models, opts.Thinking)
 
 	// Load theme if specified.
 	if opts.ThemeName != "" {
