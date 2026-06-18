@@ -10,6 +10,9 @@ import (
 	xorllm "github.com/earendil-works/xor/xor-llm"
 	"github.com/earendil-works/xor/xor-llm/opencodego"
 	xoragent "github.com/earendil-works/xor/xor-agent"
+	agentcontext "github.com/earendil-works/xor/xor-agent/context"
+	"github.com/earendil-works/xor/xor-agent/prompts"
+	"github.com/earendil-works/xor/xor-agent/skills"
 	"github.com/earendil-works/xor/xor-agent/session"
 	"github.com/earendil-works/xor/xor-agent/tools"
 	"github.com/earendil-works/xor/xor-cli/modes"
@@ -200,6 +203,11 @@ func main() {
 		Tools:        defaultTools,
 		SystemPrompt: cfg.Agent.SystemPrompt,
 		Verbose:      cfg.Verbose,
+		// Resource loaders — discovery runs on first prompt.
+		// Plan 011 surfaces the discovered lists in the TUI welcome.
+		Skills:  skills.NewSkillLoader(),
+		Context: agentcontext.NewContextFileLoader(),
+		Prompts: prompts.NewPromptLoader(),
 	})
 
 	// Phase 5: Session handling.
