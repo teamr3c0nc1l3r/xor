@@ -199,6 +199,7 @@ func main() {
 		MaxTokens:    agentMaxTokens,
 		Tools:        defaultTools,
 		SystemPrompt: cfg.Agent.SystemPrompt,
+		Thinking:     xorllm.ThinkingLevel(cfg.Agent.Thinking),
 		Verbose:      cfg.Verbose,
 	})
 
@@ -236,6 +237,7 @@ func main() {
 		err := tui.Run(tui.RunOptions{
 			Agent:     agent,
 			ModelName: model,
+			Thinking:  xorllm.ThinkingLevel(cfg.Agent.Thinking),
 			CWD:       cwd,
 			ThemeName: flags.Theme,
 			Models:    availableModels,

@@ -407,7 +407,9 @@ type Model struct {
 //
 // models is the list of available models for Ctrl+P cycling. Pass nil or
 // an empty slice to disable model cycling.
-func NewModel(agent *xoragent.Agent, modelName, cwd string, models []xorllm.Model) Model {
+// thinking is the initial thinking level for the session; pass
+// xorllm.ThinkingNone to disable thinking.
+func NewModel(agent *xoragent.Agent, modelName, cwd string, models []xorllm.Model, thinking xorllm.ThinkingLevel) Model {
 	ctx := context.Background()
 
 	s := spinner.New()
@@ -449,7 +451,7 @@ func NewModel(agent *xoragent.Agent, modelName, cwd string, models []xorllm.Mode
 		models:          models,
 		modelIdx:        startIdx,
 		cwd:             cwd,
-		thinking:        xorllm.ThinkingNone,
+		thinking:        thinking,
 		spinnerActive:   false,
 		shellRunning:    false,
 		shellCmd:        "",

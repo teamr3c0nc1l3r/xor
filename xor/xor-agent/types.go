@@ -26,6 +26,12 @@ type AgentConfig struct {
 	// 0 means use the provider's default.
 	MaxTokens int
 
+	// Thinking selects the extended-thinking depth. Empty or
+	// ThinkingNone disables thinking; "low" / "medium" / "high"
+	// request progressively deeper reasoning. The provider may or
+	// may not honor the request.
+	Thinking xorllm.ThinkingLevel
+
 	// Tools is the list of tools available to the agent.
 	Tools []tools.ToolDefinition
 
