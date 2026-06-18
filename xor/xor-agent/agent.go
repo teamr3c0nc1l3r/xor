@@ -123,6 +123,31 @@ func (a *Agent) LoadedPromptTemplates() []prompts.PromptTemplate {
 	return result
 }
 
+// RefreshDiscoveries runs the configured loaders and caches the
+// results. Safe to call before any Prompt call (used by the TUI to
+// populate the welcome screen with the discovered lists at startup).
+// Idempotent. Discovery errors are ignored — they will be re-attempted
+// on the next buildSystemPrompt call.
+func (a *Agent) RefreshDiscoveries() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cfg.Skills != nil {
+		if skills, err := a.cfg.Skills.DiscoverSkills(); err == nil {
+			a.skillList = skills
+		}
+	}
+	if a.cfg.Context != nil {
+		if files, err := a.cfg.Context.Discover(a.cwdForDiscovery()); err == nil {
+			a.contextList = files
+		}
+	}
+	if a.cfg.Prompts != nil {
+		if templates, err := a.cfg.Prompts.DiscoverTemplates(); err == nil {
+			a.promptList = templates
+		}
+	}
+}
+
 // Reset clears the conversation history and resets state.
 func (a *Agent) Reset() {
 	a.mu.Lock()

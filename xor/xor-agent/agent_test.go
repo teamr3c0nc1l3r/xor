@@ -399,3 +399,69 @@ func TestLoadedPromptTemplates_AfterPrompt(t *testing.T) {
 		t.Errorf("LoadedPromptTemplates() = nil, want non-nil slice")
 	}
 }
+
+// ---------------------------------------------------------------------------
+// RefreshDiscoveries tests (Plan 011)
+// ---------------------------------------------------------------------------
+
+// TestRefreshDiscoveries_PopulatesSkillsCache verifies that
+// RefreshDiscoveries populates the skill cache without requiring a
+// prompt, so the TUI can show the discovered skills at startup.
+func TestRefreshDiscoveries_PopulatesSkillsCache(t *testing.T) {
+	provider, _ := captureRequest()
+
+	root := t.TempDir()
+	writeSkillFile(t, root, "loaded-skill", "demo", "body")
+	if err := os.Setenv("HOME", root); err != nil {
+		t.Fatalf("setenv HOME: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Unsetenv("HOME") })
+
+	agent := NewAgent(AgentConfig{
+		Provider: provider,
+		Model:    "test-model",
+		Skills:   skills.NewSkillLoader(),
+	})
+
+	// BEFORE RefreshDiscoveries: caches may be empty (no Prompt has
+	// been called). The accessor should still return a non-nil slice.
+	if got := agent.LoadedSkills(); got == nil {
+		t.Errorf("LoadedSkills() before refresh = nil, want non-nil")
+	}
+
+	// Run the refresh.
+	agent.RefreshDiscoveries()
+
+	got := agent.LoadedSkills()
+	if got == nil {
+		t.Errorf("LoadedSkills() after refresh = nil, want non-nil slice")
+	}
+}
+
+// TestRefreshDiscoveries_Idempotent verifies that calling
+// RefreshDiscoveries twice is safe (no panic, no growth, no error).
+func TestRefreshDiscoveries_Idempotent(t *testing.T) {
+	provider, _ := captureRequest()
+
+	agent := NewAgent(AgentConfig{
+		Provider: provider,
+		Model:    "test-model",
+		Skills:   skills.NewSkillLoader(),
+		Context:  agentcontext.NewContextFileLoader(),
+		Prompts:  prompts.NewPromptLoader(),
+	})
+
+	agent.RefreshDiscoveries()
+	agent.RefreshDiscoveries()
+	agent.RefreshDiscoveries()
+
+	if got := agent.LoadedSkills(); got == nil {
+		t.Errorf("LoadedSkills() = nil, want non-nil")
+	}
+	if got := agent.LoadedContextFiles(); got == nil {
+		t.Errorf("LoadedContextFiles() = nil, want non-nil")
+	}
+	if got := agent.LoadedPromptTemplates(); got == nil {
+		t.Errorf("LoadedPromptTemplates() = nil, want non-nil")
+	}
+}

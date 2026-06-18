@@ -24,6 +24,9 @@ import (
 	"strings"
 	"time"
 
+	agentcontext "github.com/earendil-works/xor/xor-agent/context"
+	"github.com/earendil-works/xor/xor-agent/prompts"
+	"github.com/earendil-works/xor/xor-agent/skills"
 	xorllm "github.com/earendil-works/xor/xor-llm"
 	xoragent "github.com/earendil-works/xor/xor-agent"
 
@@ -381,6 +384,12 @@ type Model struct {
 	// Thinking config
 	thinking xorllm.ThinkingLevel
 
+	// Discovered resources (from agent.RefreshDiscoveries or
+	// RunOptions). Surfaces in the welcome screen.
+	loadedSkills          []skills.Skill
+	loadedContextFiles    []agentcontext.ContextFile
+	loadedPromptTemplates []prompts.PromptTemplate
+
 	// Animation
 	spinnerActive bool
 
@@ -409,7 +418,19 @@ type Model struct {
 // an empty slice to disable model cycling.
 // thinking is the initial thinking level for the session; pass
 // xorllm.ThinkingNone to disable thinking.
-func NewModel(agent *xoragent.Agent, modelName, cwd string, models []xorllm.Model, thinking xorllm.ThinkingLevel) Model {
+// loadedSkills, loadedContextFiles, loadedPromptTemplates surface
+// in the welcome screen so the user can see what was discovered at
+// startup. They are display-only; the actual loader caches live on
+// the Agent and are updated by RefreshDiscoveries / buildSystemPrompt.
+func NewModel(
+	agent *xoragent.Agent,
+	modelName, cwd string,
+	models []xorllm.Model,
+	thinking xorllm.ThinkingLevel,
+	loadedSkills []skills.Skill,
+	loadedContextFiles []agentcontext.ContextFile,
+	loadedPromptTemplates []prompts.PromptTemplate,
+) Model {
 	ctx := context.Background()
 
 	s := spinner.New()
@@ -452,6 +473,9 @@ func NewModel(agent *xoragent.Agent, modelName, cwd string, models []xorllm.Mode
 		modelIdx:        startIdx,
 		cwd:             cwd,
 		thinking:        thinking,
+		loadedSkills:    loadedSkills,
+		loadedContextFiles: loadedContextFiles,
+		loadedPromptTemplates: loadedPromptTemplates,
 		spinnerActive:   false,
 		shellRunning:    false,
 		shellCmd:        "",

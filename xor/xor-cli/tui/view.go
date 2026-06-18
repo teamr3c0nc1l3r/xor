@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -74,20 +75,62 @@ func (m Model) renderWelcome() string {
 		version += " — " + m.modelName
 	}
 
-	content := fmt.Sprintf(
-		"%s\n\n%s\n\n%s\n%s\n%s\n%s\n%s\n%s\n%s",
-		m.styles.AssistantLabel.Render("xor coding agent"),
-		m.styles.MutedStyle.Render(version),
-		m.styles.MutedStyle.Render("Type a message and press Enter to start."),
-		m.styles.MutedStyle.Render("Ctrl+C twice to quit. Esc to cancel."),
-		m.styles.MutedStyle.Render("Shift+Enter for multiline."),
-		m.styles.MutedStyle.Render("↑↓ for history, PgUp/PgDn to scroll."),
-		m.styles.MutedStyle.Render("!command runs cmd, feeds to LLM; !! just shows output."),
-		m.styles.MutedStyle.Render("Ctrl+T toggles thinking; Ctrl+O toggles tool boxes."),
-		m.styles.MutedStyle.Render("Ctrl+P cycles through available models."),
-	)
+	var content strings.Builder
+	content.WriteString(m.styles.AssistantLabel.Render("xor coding agent") + "\n\n")
+	content.WriteString(m.styles.MutedStyle.Render(version) + "\n\n")
+	content.WriteString(m.styles.MutedStyle.Render("Type a message and press Enter to start.") + "\n")
+	content.WriteString(m.styles.MutedStyle.Render("Ctrl+C twice to quit. Esc to cancel.") + "\n")
+	content.WriteString(m.styles.MutedStyle.Render("Shift+Enter for multiline.") + "\n")
+	content.WriteString(m.styles.MutedStyle.Render("↑↓ for history, PgUp/PgDn to scroll.") + "\n")
+	content.WriteString(m.styles.MutedStyle.Render("!command runs cmd, feeds to LLM; !! just shows output.") + "\n")
+	content.WriteString(m.styles.MutedStyle.Render("Ctrl+T toggles thinking; Ctrl+O toggles tool boxes.") + "\n")
+	content.WriteString(m.styles.MutedStyle.Render("Ctrl+P cycles through available models.") + "\n")
 
-	b.WriteString(welcomeStyle.Render(content))
+	resources := m.renderLoadedResources()
+	if resources != "" {
+		content.WriteString("\n" + resources)
+	}
+
+	b.WriteString(welcomeStyle.Render(content.String()))
+	return b.String()
+}
+
+// renderLoadedResources builds a panel listing the skills, context
+// files, and prompt templates discovered at startup. Each section is
+// omitted when the corresponding list is empty. Skill lists of more
+// than 6 names are truncated to "first 6, … (N)".
+func (m Model) renderLoadedResources() string {
+	var b strings.Builder
+	labelStyle := m.styles.MutedStyle
+	itemStyle := m.styles.Base
+
+	if len(m.loadedContextFiles) > 0 {
+		b.WriteString(labelStyle.Render("[Context]") + "\n")
+		for _, f := range m.loadedContextFiles {
+			b.WriteString(itemStyle.Render("  "+filepath.Base(f.Path)) + "\n")
+		}
+	}
+	if len(m.loadedSkills) > 0 {
+		b.WriteString(labelStyle.Render("[Skills]") + "\n")
+		names := make([]string, 0, len(m.loadedSkills))
+		for _, s := range m.loadedSkills {
+			names = append(names, s.Name)
+		}
+		if len(names) <= 6 {
+			b.WriteString(itemStyle.Render("  "+strings.Join(names, ", ")) + "\n")
+		} else {
+			b.WriteString(itemStyle.Render(fmt.Sprintf("  %s, … (%d)",
+				strings.Join(names[:6], ", "), len(names))) + "\n")
+		}
+	}
+	if len(m.loadedPromptTemplates) > 0 {
+		b.WriteString(labelStyle.Render("[Prompts]") + "\n")
+		names := make([]string, 0, len(m.loadedPromptTemplates))
+		for _, p := range m.loadedPromptTemplates {
+			names = append(names, p.Name)
+		}
+		b.WriteString(itemStyle.Render("  "+strings.Join(names, ", ")) + "\n")
+	}
 	return b.String()
 }
 
