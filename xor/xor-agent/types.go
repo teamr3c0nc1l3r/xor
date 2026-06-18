@@ -11,6 +11,9 @@ import (
 	"context"
 
 	xorllm "github.com/earendil-works/xor/xor-llm"
+	agentcontext "github.com/earendil-works/xor/xor-agent/context"
+	"github.com/earendil-works/xor/xor-agent/prompts"
+	"github.com/earendil-works/xor/xor-agent/skills"
 	"github.com/earendil-works/xor/xor-agent/tools"
 )
 
@@ -47,6 +50,21 @@ type AgentConfig struct {
 	// tool_use, tool_result, thinking, error, done, usage). If the callback
 	// returns an error, the agent loop is aborted.
 	OnEvent func(ctx context.Context, event AgentEvent) error
+
+	// Optional loaders. When set, their discovered content is
+	// injected into the system prompt at buildSystemPrompt time.
+	//
+	//   - Skills  — discovered skill descriptions are appended.
+	//   - Context — AGENTS.md / CLAUDE.md / SYSTEM.md / APPEND_SYSTEM.md
+	//               content is included (info / append / replace semantics).
+	//   - Prompts — discovered prompt templates (exposed via the agent
+	//               accessors; not auto-injected into the system prompt).
+	//
+	// ExtensionManager is loaded separately by the CLI; the Agent does
+	// not own the ExtensionManager lifecycle in this version.
+	Skills  *skills.SkillLoader
+	Context *agentcontext.ContextFileLoader
+	Prompts *prompts.PromptLoader
 }
 
 // AgentState represents the current state of the agent.

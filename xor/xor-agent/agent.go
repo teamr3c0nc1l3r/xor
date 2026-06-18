@@ -7,6 +7,9 @@ import (
 	"sync"
 
 	xorllm "github.com/earendil-works/xor/xor-llm"
+	agentcontext "github.com/earendil-works/xor/xor-agent/context"
+	"github.com/earendil-works/xor/xor-agent/prompts"
+	"github.com/earendil-works/xor/xor-agent/skills"
 	"github.com/earendil-works/xor/xor-agent/tools"
 )
 
@@ -28,6 +31,12 @@ type Agent struct {
 	messages []xorllm.Message
 	state    AgentState
 	registry *tools.ToolRegistry
+
+	// Discovered resource caches (populated lazily on first
+	// buildSystemPrompt call; read-only after that).
+	skillList   []skills.Skill
+	contextList []agentcontext.ContextFile
+	promptList  []prompts.PromptTemplate
 
 	mu sync.Mutex
 }
@@ -79,6 +88,38 @@ func (a *Agent) Messages() []xorllm.Message {
 	defer a.mu.Unlock()
 	result := make([]xorllm.Message, len(a.messages))
 	copy(result, a.messages)
+	return result
+}
+
+// LoadedSkills returns a copy of the discovered skills. The list is
+// populated lazily on the first Prompt call (or buildSystemPrompt call).
+// Returns an empty slice if no Skills loader is configured or if
+// discovery has not yet run.
+func (a *Agent) LoadedSkills() []skills.Skill {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	result := make([]skills.Skill, len(a.skillList))
+	copy(result, a.skillList)
+	return result
+}
+
+// LoadedContextFiles returns a copy of the discovered context files.
+// The list is populated lazily on the first Prompt call.
+func (a *Agent) LoadedContextFiles() []agentcontext.ContextFile {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	result := make([]agentcontext.ContextFile, len(a.contextList))
+	copy(result, a.contextList)
+	return result
+}
+
+// LoadedPromptTemplates returns a copy of the discovered prompt
+// templates. The list is populated lazily on the first Prompt call.
+func (a *Agent) LoadedPromptTemplates() []prompts.PromptTemplate {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	result := make([]prompts.PromptTemplate, len(a.promptList))
+	copy(result, a.promptList)
 	return result
 }
 
@@ -354,10 +395,51 @@ func (a *Agent) defaultSystemPrompt() string {
 		"Be concise and precise. Use the tools available to you to accomplish tasks."
 }
 
-// buildSystemPrompt returns the full system prompt including tool descriptions.
+// buildSystemPrompt returns the full system prompt including loader-injected
+// content (context files, skill descriptions) and tool descriptions.
+//
+// The function takes the agent's lock so that the discovered-list caches
+// can be updated safely. It is safe to call from any goroutine; the
+// existing call sites in Prompt and PromptStream invoke it without
+// holding the lock themselves.
 func (a *Agent) buildSystemPrompt() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	prompt := a.defaultSystemPrompt()
 
+	// 1. Context files (AGENTS.md, CLAUDE.md, etc.) — info block.
+	if a.cfg.Context != nil {
+		if files, err := a.cfg.Context.Discover(a.cwdForDiscovery()); err == nil {
+			a.contextList = files
+			if info := agentcontext.InfoContent(files); info != "" {
+				prompt += "\n\n" + info
+			}
+		} else if a.cfg.Verbose {
+			fmt.Printf("[xor] context discovery error: %v\n", err)
+		}
+	}
+
+	// 2. Skill descriptions (appended after the system prompt + context).
+	if a.cfg.Skills != nil {
+		if skills, err := a.cfg.Skills.DiscoverSkills(); err == nil {
+			a.skillList = skills
+			prompt = a.cfg.Skills.InjectDescriptions(skills, prompt)
+		} else if a.cfg.Verbose {
+			fmt.Printf("[xor] skill discovery error: %v\n", err)
+		}
+	}
+
+	// 3. Prompt templates — discovered for accessors/slash commands;
+	//    not auto-injected into the system prompt.
+	if a.cfg.Prompts != nil {
+		if templates, err := a.cfg.Prompts.DiscoverTemplates(); err == nil {
+			a.promptList = templates
+		} else if a.cfg.Verbose {
+			fmt.Printf("[xor] prompt discovery error: %v\n", err)
+		}
+	}
+
+	// 4. Tool list.
 	if a.registry != nil && a.registry.Size() > 0 {
 		prompt += "\n\nYou have access to the following tools:\n"
 		for _, td := range a.registry.List() {
@@ -377,6 +459,13 @@ func (a *Agent) thinkingConfig() *xorllm.ThinkingConfig {
 		return nil
 	}
 	return xorllm.NewThinkingConfig(a.cfg.Thinking)
+}
+
+// cwdForDiscovery returns the working directory for context-file
+// discovery. Defaults to "." when unset; a follow-up plan can thread
+// an explicit cwd through AgentConfig.
+func (a *Agent) cwdForDiscovery() string {
+	return "."
 }
 
 // executeOneTool executes a single tool call and returns the tool result message.
