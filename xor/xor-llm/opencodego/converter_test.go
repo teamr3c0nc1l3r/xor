@@ -148,3 +148,82 @@ func TestToChatRequest_AllThinkingLevels(t *testing.T) {
 		})
 	}
 }
+
+// ---------------------------------------------------------------------------
+// mergeToolCall regression tests
+// ---------------------------------------------------------------------------
+//
+// Bug: mergeToolCall panicked with nil pointer dereference when the
+// first tool-call delta had an ID but the slot was nil. The fix creates
+// the slot before accessing its fields. These tests verify all the
+// realistic delta orderings.
+
+func TestMergeToolCall_FirstDeltaWithID_NoPanic(t *testing.T) {
+	// First delta: ID present, no name/args.
+	acc := newAccumulatedStreamState()
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("mergeToolCall panicked on first ID-only delta: %v", r)
+		}
+	}()
+	acc.mergeToolCall(chatToolCall{
+		ID:   "toolu_01",
+		Type: "function",
+	})
+	if acc.toolCalls[0] == nil {
+		t.Fatal("mergeToolCall: first ID delta did not create slot 0")
+	}
+	if acc.toolCalls[0].ID != "toolu_01" {
+		t.Errorf("ID = %q, want %q", acc.toolCalls[0].ID, "toolu_01")
+	}
+	if acc.toolCalls[0].Type != "function" {
+		t.Errorf("Type = %q, want %q", acc.toolCalls[0].Type, "function")
+	}
+}
+
+func TestMergeToolCall_TypicalStreamingSequence(t *testing.T) {
+	// Realistic sequence: ID -> Name -> Args (multiple deltas).
+	acc := newAccumulatedStreamState()
+
+	// Delta 1: ID
+	acc.mergeToolCall(chatToolCall{ID: "toolu_01", Type: "function"})
+
+	// Delta 2: Name
+	acc.mergeToolCall(chatToolCall{Function: chatToolCallFunc{Name: "bash"}})
+
+	// Delta 3+: Arguments fragments
+	acc.mergeToolCall(chatToolCall{Function: chatToolCallFunc{Arguments: json.RawMessage(`{"command":`)}})
+	acc.mergeToolCall(chatToolCall{Function: chatToolCallFunc{Arguments: json.RawMessage(`"ls"}`)}})
+
+	slot := acc.toolCalls[0]
+	if slot == nil {
+		t.Fatal("slot 0 is nil after multi-delta sequence")
+	}
+	if slot.ID != "toolu_01" {
+		t.Errorf("ID = %q, want %q", slot.ID, "toolu_01")
+	}
+	if slot.Function.Name != "bash" {
+		t.Errorf("Name = %q, want %q", slot.Function.Name, "bash")
+	}
+	if got := string(slot.Function.Arguments); got != `{"command":"ls"}` {
+		t.Errorf("Arguments = %q, want %q", got, `{"command":"ls"}`)
+	}
+}
+
+func TestMergeToolCall_ArgOnlyFirstDelta(t *testing.T) {
+	// Edge case: first delta has Arguments but no ID/Name.
+	acc := newAccumulatedStreamState()
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("mergeToolCall panicked on arg-only first delta: %v", r)
+		}
+	}()
+	acc.mergeToolCall(chatToolCall{Function: chatToolCallFunc{Arguments: json.RawMessage(`{"a":1}`)}})
+
+	if acc.toolCalls[0] == nil {
+		t.Fatal("slot 0 not created for arg-only first delta")
+	}
+	if got := string(acc.toolCalls[0].Function.Arguments); got != `{"a":1}` {
+		t.Errorf("Arguments = %q, want %q", got, `{"a":1}`)
+	}
+}

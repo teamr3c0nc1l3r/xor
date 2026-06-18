@@ -358,31 +358,37 @@ func newAccumulatedStreamState() *accumulatedStreamState {
 }
 
 // mergeToolCall merges a streaming tool call delta into the accumulated state.
+//
+// OpenAI streams tool calls by index. Each delta contains partial fields
+// (ID, Type, Name, Arguments fragments) that arrive in any order across
+// multiple SSE chunks. We coalesce them into the slot for index 0
+// (the first/only tool call in a turn).
+//
+// NOTE: this implementation assumes one tool call per assistant turn.
+// A future fix should key the map on the actual tool-call index from
+// the SSE delta, or use a slice. The current behaviour matches the
+// pre-existing comment in the original code; multi-tool-call turns
+// are an out-of-scope bug for this fix.
 func (a *accumulatedStreamState) mergeToolCall(tc chatToolCall) {
-	// OpenAI streams tool calls by index. Each tool call delta contains
-	// partial fields that need to be accumulated.
-	// The index is implicit by position in the array — we track by ID when available.
+	slot := a.toolCalls[0]
+	if slot == nil {
+		// Lazily create the slot on the first delta of any kind. This
+		// is the bug fix: the original code accessed slot.Function
+		// before slot existed, panicking on the first ID-only delta.
+		slot = &chatToolCall{}
+		a.toolCalls[0] = slot
+	}
 	if tc.ID != "" {
-		a.toolCalls[0] = &chatToolCall{
-			ID:   tc.ID,
-			Type: tc.Type,
-			Function: chatToolCallFunc{
-				Name:      tc.Function.Name,
-				Arguments: appendJSON(a.toolCalls[0].Function.Arguments, tc.Function.Arguments),
-			},
-		}
-	} else if tc.Function.Name != "" && a.toolCalls[0] != nil {
-		a.toolCalls[0].Function.Name = tc.Function.Name
-	} else if tc.Function.Arguments != nil {
-		if a.toolCalls[0] == nil {
-			a.toolCalls[0] = &chatToolCall{
-				Type: "function",
-			}
-		}
-		a.toolCalls[0].Function.Arguments = appendJSON(
-			a.toolCalls[0].Function.Arguments,
-			tc.Function.Arguments,
-		)
+		slot.ID = tc.ID
+	}
+	if tc.Type != "" {
+		slot.Type = tc.Type
+	}
+	if tc.Function.Name != "" {
+		slot.Function.Name = tc.Function.Name
+	}
+	if tc.Function.Arguments != nil {
+		slot.Function.Arguments = appendJSON(slot.Function.Arguments, tc.Function.Arguments)
 	}
 }
 
