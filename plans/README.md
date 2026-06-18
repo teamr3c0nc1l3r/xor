@@ -14,12 +14,12 @@ starting, honor its STOP conditions, and update your row when done.
 | 004  | Add command guardrails to bash tool                                | P1       | M      | —          | `caloric-j2v` | TODO   | `fix/bash-guardrails` |
 | 005  | Add unit tests for xor-agent/tools package                         | P1       | M      | —          | `caloric-mf4` | TODO   | `test/tools-package` |
 | 006  | Add unit tests for xor-llm/opencodego provider                     | P1       | L      | —          | `caloric-66l` | TODO   | `test/opencodego-provider` |
-| 007  | Terminal UI improvements (design doc)                              | P2       | XL     | —          | `caloric-ie4` | TODO   | (see below)          |
-| 008  | Fix streaming timer bugs in bridge.go                              | P1       | S      | —          | `caloric-ie4` | TODO   | `fix/streaming-timer-drain` |
-| 009  | Plumb thinking config end-to-end (Agent → provider → TUI)          | P1       | M      | —          | `caloric-7w0` | TODO   | `impl/thinking-config` |
-| 010  | Wire skills/extensions/prompts/context loaders                     | P1       | M      | —          | `caloric-ie4` | TODO   | `impl/wire-loaders`  |
-| 011  | Display loaded resources on startup (welcome screen)               | P1       | M      | 010        | `caloric-ie4` | TODO   | `feat/tui-welcome-resources` |
-| 012  | Add thinking-level control (Ctrl+Shift+T cycles level)            | P2       | S      | 009        | `caloric-7w0` | TODO   | `feat/thinking-cycle` |
+| 007  | Terminal UI improvements (design doc — SUPERSEDED)                 | P2       | XL     | —          | `caloric-ie4` | DONE   | (superseded by 008-012) |
+| 008  | Fix streaming timer bugs in bridge.go                              | P1       | S      | —          | `caloric-ie4` | **DONE**   | `impl/tui-improvements` (merged) |
+| 009  | Plumb thinking config end-to-end (Agent → provider → TUI)          | P1       | M      | —          | `caloric-7w0` | **DONE**   | `impl/tui-improvements` (merged) |
+| 010  | Wire skills/extensions/prompts/context loaders                     | P1       | M      | —          | `caloric-ie4` | **DONE**   | `impl/tui-improvements` (merged) |
+| 011  | Display loaded resources on startup (welcome screen)               | P1       | M      | 010        | `caloric-ie4` | **DONE**   | `impl/tui-improvements` (merged) |
+| 012  | Add thinking-level control (Ctrl+Shift+T cycles level)            | P2       | S      | 009        | `caloric-7w0` | **DONE**   | `impl/tui-improvements` (merged) |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED | REJECTED
 
